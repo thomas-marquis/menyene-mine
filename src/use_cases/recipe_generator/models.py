@@ -64,3 +64,10 @@ class GeneratedRecipe(BaseModel):
         default="Medium",
         description="Difficulty level of the recipe: Easy, Medium, or Hard",
     )
+
+
+class InstructionValidationResult(BaseModel):
+    """Pydantic model for instruction validation structured output."""
+
+    status: str
+    reason: str | None = None

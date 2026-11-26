@@ -18,8 +18,8 @@ from ..domain.entities.recipe import Recipe
 from ..domain.exceptions import RecipeGenerationError
 from ..domain.ports.meal_repository import MealRepositoryPort
 from ..domain.ports.recipe_repository import RecipeRepositoryPort
+from ..use_cases.recipe_generator.models import GeneratedRecipe
 from .recipe_generator import RecipeGenerator
-from .recipe_models import GeneratedRecipe
 
 
 class RecipeGenerationState(BaseModel):

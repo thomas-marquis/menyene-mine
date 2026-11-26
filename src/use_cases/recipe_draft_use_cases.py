@@ -10,8 +10,7 @@ from ..domain.entities.recipe_draft import RecipeDraft, RecipeDraftContent, Reci
 from ..domain.exceptions import InvalidInstructionError
 from ..domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
 from ..domain.ports.recipe_repository import RecipeRepositoryPort
-from ..services.judge import Judge
-from ..services.recipe_generator import RecipeGenerator
+from .recipe_generator.graph import Graph
 
 
 class RecipeDraftUseCases:
@@ -21,13 +20,15 @@ class RecipeDraftUseCases:
         self,
         draft_repository: RecipeDraftRepositoryPort,
         recipe_repository: RecipeRepositoryPort,
-        recipe_generator: RecipeGenerator,
-        judge: Judge,
+        # recipe_generator: RecipeGenerator,
+        # judge: Judge,
+        graph: Graph,
     ) -> None:
         self._draft_repository = draft_repository
         self._recipe_repository = recipe_repository
-        self._recipe_generator = recipe_generator
-        self._llm_judge = judge
+        # self._recipe_generator = recipe_generator
+        # self._llm_judge = judge
+        self._graph = graph
 
     async def generate_drafts(
         self,
