@@ -3,6 +3,7 @@ import type { RootState } from '../index'
 import type { StatsResponse } from '../../types/stats.types'
 import type { StatsState } from './state'
 import { getAllStats } from './thunks'
+import { addGroceryItem, deleteGroceryItem, updateGroceryItem } from '../groceries/thunks'
 
 const initialState: StatsState = {
   recipes: 0,
@@ -70,12 +71,31 @@ const statsSlice = createSlice({
     resetStats: () => initialState,
   },
   extraReducers: (builder) => {
-    builder.addCase(getAllStats.fulfilled, (state, action) => {
-      const counts = extractCountsFromStats(action.payload)
-      state.recipes = counts.recipes
-      state.pendingDrafts = counts.pendingDrafts
-      state.uncheckedGroceries = counts.uncheckedGroceries
-    })
+    builder
+      .addCase(getAllStats.fulfilled, (state, action) => {
+        const counts = extractCountsFromStats(action.payload)
+        state.recipes = counts.recipes
+        state.pendingDrafts = counts.pendingDrafts
+        state.uncheckedGroceries = counts.uncheckedGroceries
+      })
+      .addCase(addGroceryItem.fulfilled, (state, action) => {
+        if (!action.payload.is_completed) {
+          state.uncheckedGroceries += 1
+        }
+      })
+      .addCase(updateGroceryItem.fulfilled, (state, action) => {
+        const { item, wasCompleted } = action.payload
+        if (wasCompleted && !item.is_completed) {
+          state.uncheckedGroceries += 1
+        } else if (!wasCompleted && item.is_completed) {
+          state.uncheckedGroceries = Math.max(0, state.uncheckedGroceries - 1)
+        }
+      })
+      .addCase(deleteGroceryItem.fulfilled, (state, action) => {
+        if (!action.payload.wasCompleted) {
+          state.uncheckedGroceries = Math.max(0, state.uncheckedGroceries - 1)
+        }
+      })
   },
 })
 
@@ -101,5 +121,4 @@ export const getFormattedCount = (
   return count > 0 ? formatCount(count) : null
 }
 
-// Export reducer
 export default statsSlice.reducer

@@ -1,11 +1,13 @@
 import { configureStore } from '@reduxjs/toolkit'
 import { useDispatch, type TypedUseSelectorHook, useSelector } from 'react-redux'
 import statsReducer from './stats/slice'
+import groceriesReducer from './groceries/slice'
 
 // Configure the store
 export const store = configureStore({
   reducer: {
     stats: statsReducer,
+    groceries: groceriesReducer,
   },
   middleware: (getDefaultMiddleware) => {
     return getDefaultMiddleware({

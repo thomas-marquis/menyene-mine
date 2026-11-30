@@ -1,242 +1,138 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { Button } from '../../components/common/Button/Button'
-import { groceryService } from '../../services/groceryService'
 import type { GroceryItem } from '../../types/grocery.types'
 import { Container, Row, Col, Form, Alert, Badge, ListGroup, Spinner } from 'react-bootstrap'
-import { useAppDispatch } from '../../store'
+import { useAppDispatch, useAppSelector } from '../../store'
 import {
-  incrementUncheckedGroceryCount,
-  decrementUncheckedGroceryCount,
-} from '../../store/stats/slice'
-
-interface EditableItem extends GroceryItem {
-  isEditing: boolean
-  editName: string
-  editQuantity: string
-}
+  loadGroceries,
+  addGroceryItem,
+  updateGroceryItem,
+  deleteGroceryItem,
+  clearCompletedGroceryItems,
+} from '../../store/groceries/thunks'
+import { selectGroceryItems } from '../../store/groceries/selectors'
 
 export const GroceryListPage = () => {
   const dispatch = useAppDispatch()
-  const [groceryItems, setGroceryItems] = useState<EditableItem[]>([])
-  const [loading, setLoading] = useState<boolean>(true)
-  const [error, setError] = useState<string | null>(null)
+  const groceryItems = useAppSelector(selectGroceryItems)
+  const isLoading = useAppSelector((state) => state.groceries.isLoading)
+  const error = useAppSelector((state) => state.groceries.error)
   const [newItemName, setNewItemName] = useState<string>('')
   const [newItemQuantity, setNewItemQuantity] = useState<string>('')
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
-
-  const fetchGroceryItems = useCallback(async () => {
-    try {
-      setLoading(true)
-      setError(null)
-      setSuccessMessage(null)
-      const response = await groceryService.getAllGroceryItems(0, 1000)
-      setGroceryItems(
-        response.grocery_items.map((item) => ({
-          ...item,
-          isEditing: false,
-          editName: item.name,
-          editQuantity: item.quantity || '',
-        })),
-      )
-    } catch (err: any) {
-      if (err.response) {
-        setError('Failed to fetch grocery items. Please try again later.')
-      } else if (err.request) {
-        setError('Network error. Please check your connection.')
-      } else {
-        setError('Failed to fetch grocery items. Please try again later.')
-      }
-      console.error('Error fetching grocery items:', err)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editName, setEditName] = useState<string>('')
+  const [editQuantity, setEditQuantity] = useState<string>('')
 
   useEffect(() => {
-    fetchGroceryItems()
-  }, [fetchGroceryItems])
+    dispatch(loadGroceries())
+  }, [dispatch])
+
+  const showSuccessMessage = (message: string) => {
+    setSuccessMessage(message)
+    setTimeout(() => {
+      setSuccessMessage(null)
+    }, 3000)
+  }
 
   const handleAddItem = async (e: React.SubmitEvent) => {
     e.preventDefault()
     if (!newItemName.trim()) {
-      setError('Item name is required')
       return
     }
 
     try {
-      setLoading(true)
-      setError(null)
-      await groceryService.createGroceryItem({
-        name: newItemName.trim(),
-        quantity: newItemQuantity.trim() || null,
-        is_completed: false,
-      })
-      dispatch(incrementUncheckedGroceryCount())
+      await dispatch(
+        addGroceryItem({
+          name: newItemName.trim(),
+          quantity: newItemQuantity.trim() || null,
+          is_completed: false,
+        }),
+      ).unwrap()
       setNewItemName('')
       setNewItemQuantity('')
-      await fetchGroceryItems()
-      setSuccessMessage('Grocery item added successfully!')
-      setTimeout(() => {
-        setSuccessMessage(null)
-      }, 3000)
-    } catch (err: any) {
-      if (err.response) {
-        setError('Failed to add grocery item. Please try again.')
-      } else if (err.request) {
-        setError('Network error. Please check your connection.')
-      } else {
-        setError('Failed to add grocery item. Please try again.')
-      }
+      showSuccessMessage('Grocery item added successfully!')
+    } catch (err) {
       console.error('Error adding grocery item:', err)
-    } finally {
-      setLoading(false)
     }
   }
 
-  const handleDeleteItem = async (id: number, isCompleted: boolean) => {
+  const handleDeleteItem = async (item: GroceryItem) => {
     try {
-      setLoading(true)
-      setError(null)
-      await groceryService.deleteGroceryItem(id)
-      if (!isCompleted) {
-        dispatch(decrementUncheckedGroceryCount())
-      }
-      await fetchGroceryItems()
-      setSuccessMessage('Grocery item deleted successfully!')
-      setTimeout(() => {
-        setSuccessMessage(null)
-      }, 3000)
-    } catch (err: any) {
-      if (err.response) {
-        setError('Failed to delete grocery item. Please try again.')
-      } else if (err.request) {
-        setError('Network error. Please check your connection.')
-      } else {
-        setError('Failed to delete grocery item. Please try again.')
-      }
+      await dispatch(deleteGroceryItem(item.id)).unwrap()
+      showSuccessMessage('Grocery item deleted successfully!')
+    } catch (err) {
       console.error('Error deleting grocery item:', err)
-    } finally {
-      setLoading(false)
     }
   }
 
-  const handleToggleCompletion = async (item: EditableItem) => {
+  const handleToggleCompletion = async (item: GroceryItem) => {
+    const newCompletedStatus = !item.is_completed
     try {
-      setLoading(true)
-      setError(null)
-      const newCompletedStatus = !item.is_completed
-      await groceryService.updateGroceryItem(item.id, {
-        name: item.name,
-        quantity: item.quantity || undefined,
-        is_completed: newCompletedStatus,
-      })
-      if (newCompletedStatus) {
-        dispatch(decrementUncheckedGroceryCount())
-      } else {
-        dispatch(incrementUncheckedGroceryCount())
-      }
-      await fetchGroceryItems()
-    } catch (err: any) {
-      if (err.response) {
-        setError('Failed to update grocery item. Please try again.')
-      } else if (err.request) {
-        setError('Network error. Please check your connection.')
-      } else {
-        setError('Failed to update grocery item. Please try again.')
-      }
+      await dispatch(
+        updateGroceryItem({
+          id: item.id,
+          updates: {
+            name: item.name,
+            quantity: item.quantity || undefined,
+            is_completed: newCompletedStatus,
+          },
+        }),
+      ).unwrap()
+    } catch (err) {
       console.error('Error toggling grocery item completion:', err)
-    } finally {
-      setLoading(false)
     }
   }
 
-  const handleStartEdit = (id: number) => {
-    setGroceryItems(
-      groceryItems.map((item) =>
-        item.id === id
-          ? { ...item, isEditing: true, editName: item.name, editQuantity: item.quantity || '' }
-          : { ...item, isEditing: false },
-      ),
-    )
+  const handleStartEdit = (item: GroceryItem) => {
+    setEditingId(item.id)
+    setEditName(item.name)
+    setEditQuantity(item.quantity || '')
   }
 
-  const handleCancelEdit = (id: number) => {
-    setGroceryItems(
-      groceryItems.map((item) => (item.id === id ? { ...item, isEditing: false } : item)),
-    )
+  const handleCancelEdit = () => {
+    setEditingId(null)
   }
 
-  const handleSaveEdit = async (id: number) => {
-    const item = groceryItems.find((i) => i.id === id)
-    if (!item || !item.editName.trim()) {
-      setError('Item name is required')
+  const handleSaveEdit = async (item: GroceryItem) => {
+    if (!editName.trim()) {
       return
     }
 
     try {
-      setLoading(true)
-      setError(null)
-      await groceryService.updateGroceryItem(id, {
-        name: item.editName.trim(),
-        quantity: item.editQuantity.trim() || null,
-        is_completed: item.is_completed,
-      })
-      await fetchGroceryItems()
-      setSuccessMessage('Grocery item updated successfully!')
-      setTimeout(() => {
-        setSuccessMessage(null)
-      }, 3000)
-    } catch (err: any) {
-      if (err.response) {
-        setError('Failed to update grocery item. Please try again.')
-      } else if (err.request) {
-        setError('Network error. Please check your connection.')
-      } else {
-        setError('Failed to update grocery item. Please try again.')
-      }
+      await dispatch(
+        updateGroceryItem({
+          id: item.id,
+          updates: {
+            name: editName.trim(),
+            quantity: editQuantity.trim() || null,
+            is_completed: item.is_completed,
+          },
+        }),
+      ).unwrap()
+      setEditingId(null)
+      showSuccessMessage('Grocery item updated successfully!')
+    } catch (err) {
       console.error('Error updating grocery item:', err)
-    } finally {
-      setLoading(false)
     }
-  }
-
-  const handleEditFieldChange = (id: number, field: 'editName' | 'editQuantity', value: string) => {
-    setGroceryItems(
-      groceryItems.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
-    )
   }
 
   const handleClearCompleted = async () => {
+    const completedIds = groceryItems
+      .filter((item) => item.is_completed)
+      .map((item) => item.id)
     try {
-      setLoading(true)
-      setError(null)
-      const completedItems = groceryItems.filter((item) => item.is_completed)
-      for (const item of completedItems) {
-        await groceryService.deleteGroceryItem(item.id)
-      }
-      await fetchGroceryItems()
-      setSuccessMessage('Completed items cleared successfully!')
-      setTimeout(() => {
-        setSuccessMessage(null)
-      }, 3000)
-    } catch (err: any) {
-      if (err.response) {
-        setError('Failed to clear completed items. Please try again.')
-      } else if (err.request) {
-        setError('Network error. Please check your connection.')
-      } else {
-        setError('Failed to clear completed items. Please try again.')
-      }
+      await dispatch(clearCompletedGroceryItems(completedIds)).unwrap()
+      showSuccessMessage('Completed items cleared successfully!')
+    } catch (err) {
       console.error('Error clearing completed items:', err)
-    } finally {
-      setLoading(false)
     }
   }
 
   const completedCount = groceryItems.filter((item) => item.is_completed).length
   const activeCount = groceryItems.length - completedCount
 
-  if (loading && groceryItems.length === 0) {
+  if (isLoading && groceryItems.length === 0) {
     return (
       <Container className='py-5 text-center'>
         <Spinner animation='border' variant='primary' role='status' className='mb-3'>
@@ -254,14 +150,11 @@ export const GroceryListPage = () => {
           {error}
         </Alert>
         <Button
-          onClick={() => {
-            setError(null)
-            fetchGroceryItems()
-          }}
+          onClick={() => dispatch(loadGroceries())}
           variant='primary'
-          disabled={loading}
+          disabled={isLoading}
         >
-          {loading ? 'Loading...' : 'Retry'}
+          {isLoading ? 'Loading...' : 'Retry'}
         </Button>
       </Container>
     )
@@ -285,7 +178,7 @@ export const GroceryListPage = () => {
             onClick={handleClearCompleted}
             variant='danger'
             size='sm'
-            disabled={loading}
+            disabled={isLoading}
             className='btn-outline-danger text-white'
             style={{ borderColor: '#dc3545' }}
           >
@@ -316,7 +209,7 @@ export const GroceryListPage = () => {
             placeholder='Item name (required)'
             value={newItemName}
             onChange={(e) => setNewItemName(e.target.value)}
-            disabled={loading}
+            disabled={isLoading}
             required
             className='w-100'
             style={{ maxWidth: '400px' }}
@@ -326,14 +219,14 @@ export const GroceryListPage = () => {
             placeholder='Quantity (optional)'
             value={newItemQuantity}
             onChange={(e) => setNewItemQuantity(e.target.value)}
-            disabled={loading}
+            disabled={isLoading}
             className='w-100'
             style={{ maxWidth: '400px' }}
           />
           <Button
             type='submit'
             variant='primary'
-            disabled={loading || !newItemName.trim()}
+            disabled={isLoading || !newItemName.trim()}
             className='w-100'
             style={{ maxWidth: '400px' }}
           >
@@ -353,14 +246,14 @@ export const GroceryListPage = () => {
                 className={`border-0 border-bottom px-0 py-3 ${item.is_completed ? 'text-muted' : ''}`}
                 style={{ backgroundColor: 'transparent' }}
               >
-                {item.isEditing ? (
+                {editingId === item.id ? (
                   <Row className='g-2 align-items-center'>
                     <Col md={4}>
                       <Form.Control
                         type='text'
-                        value={item.editName}
-                        onChange={(e) => handleEditFieldChange(item.id, 'editName', e.target.value)}
-                        disabled={loading}
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        disabled={isLoading}
                         autoFocus
                         size='sm'
                       />
@@ -369,28 +262,26 @@ export const GroceryListPage = () => {
                       <Form.Control
                         type='text'
                         placeholder='Quantity (optional)'
-                        value={item.editQuantity}
-                        onChange={(e) =>
-                          handleEditFieldChange(item.id, 'editQuantity', e.target.value)
-                        }
-                        disabled={loading}
+                        value={editQuantity}
+                        onChange={(e) => setEditQuantity(e.target.value)}
+                        disabled={isLoading}
                         size='sm'
                       />
                     </Col>
                     <Col md={5} className='d-flex gap-2 justify-content-end'>
                       <Button
-                        onClick={() => handleSaveEdit(item.id)}
+                        onClick={() => handleSaveEdit(item)}
                         variant='primary'
                         size='sm'
-                        disabled={loading || !item.editName.trim()}
+                        disabled={isLoading || !editName.trim()}
                       >
                         <i className='bi bi-check-lg'></i>
                       </Button>
                       <Button
-                        onClick={() => handleCancelEdit(item.id)}
+                        onClick={handleCancelEdit}
                         variant='secondary'
                         size='sm'
-                        disabled={loading}
+                        disabled={isLoading}
                       >
                         <i className='bi bi-x-lg'></i>
                       </Button>
@@ -403,7 +294,7 @@ export const GroceryListPage = () => {
                         type='checkbox'
                         checked={item.is_completed}
                         onChange={() => handleToggleCompletion(item)}
-                        disabled={loading}
+                        disabled={isLoading}
                         id={`item-${item.id}`}
                         className='mt-0'
                       />
@@ -424,19 +315,19 @@ export const GroceryListPage = () => {
                     </Col>
                     <Col className='d-flex gap-2 justify-content-end'>
                       <Button
-                        onClick={() => handleStartEdit(item.id)}
+                        onClick={() => handleStartEdit(item)}
                         variant='outline'
                         size='sm'
-                        disabled={loading}
+                        disabled={isLoading}
                         className='px-2 py-1'
                       >
                         <i className='bi bi-pencil'></i>
                       </Button>
                       <Button
-                        onClick={() => handleDeleteItem(item.id, item.is_completed)}
+                        onClick={() => handleDeleteItem(item)}
                         variant='danger'
                         size='sm'
-                        disabled={loading}
+                        disabled={isLoading}
                         className='px-2 py-1 btn-outline-danger text-white'
                         style={{ borderColor: '#dc3545' }}
                       >
