@@ -2,6 +2,7 @@ import { createAsyncThunk } from '@reduxjs/toolkit'
 import { groceryService } from '../../services'
 import type { GroceryItem, GroceryItemCreate, GroceryItemUpdate } from '../../types'
 import type { RootState } from '../index'
+import { selectGroceryItemById } from './selectors'
 
 export const loadGroceries = createAsyncThunk('groceries/load', async () => {
   const response = await groceryService.getAllGroceryItems()
@@ -21,8 +22,7 @@ export const updateGroceryItem = createAsyncThunk<
   { id: number; updates: GroceryItemUpdate },
   { state: RootState }
 >('groceries/updateItem', async ({ id, updates }, { getState }) => {
-  const wasCompleted =
-    getState().groceries.items.find((item) => item.id === id)?.is_completed ?? false
+  const wasCompleted = selectGroceryItemById(id)(getState())?.is_completed ?? false
   const item = await groceryService.updateGroceryItem(id, updates)
   return { item, wasCompleted }
 })
@@ -32,8 +32,7 @@ export const deleteGroceryItem = createAsyncThunk<
   number,
   { state: RootState }
 >('groceries/deleteItem', async (id, { getState }) => {
-  const wasCompleted =
-    getState().groceries.items.find((item) => item.id === id)?.is_completed ?? false
+  const wasCompleted = selectGroceryItemById(id)(getState())?.is_completed ?? false
   await groceryService.deleteGroceryItem(id)
   return { id, wasCompleted }
 })

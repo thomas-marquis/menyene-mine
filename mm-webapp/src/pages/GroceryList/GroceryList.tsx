@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Button } from '../../components/common/Button/Button'
-import type { GroceryItem } from '../../types/grocery.types'
+import type { GroceryItem, GroceryItemCreate } from '../../types/grocery.types'
 import { Container, Row, Col, Form, Alert, Badge, ListGroup, Spinner } from 'react-bootstrap'
 import { useAppDispatch, useAppSelector } from '../../store'
 import {
@@ -12,17 +12,17 @@ import {
 } from '../../store/groceries/thunks'
 import { selectGroceryItems } from '../../store/groceries/selectors'
 
+const emptyNewItem: GroceryItemCreate = { name: '', quantity: '', is_completed: false }
+
 export const GroceryListPage = () => {
   const dispatch = useAppDispatch()
   const groceryItems = useAppSelector(selectGroceryItems)
   const isLoading = useAppSelector((state) => state.groceries.isLoading)
   const error = useAppSelector((state) => state.groceries.error)
-  const [newItemName, setNewItemName] = useState<string>('')
-  const [newItemQuantity, setNewItemQuantity] = useState<string>('')
+  const [newItem, setNewItem] = useState<GroceryItemCreate>(emptyNewItem)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<number | null>(null)
-  const [editName, setEditName] = useState<string>('')
-  const [editQuantity, setEditQuantity] = useState<string>('')
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [editingItem, setEditingItem] = useState<GroceryItem | null>(null)
 
   useEffect(() => {
     dispatch(loadGroceries())
@@ -35,85 +35,88 @@ export const GroceryListPage = () => {
     }, 3000)
   }
 
+  const showErrorMessage = (message: string) => {
+    setErrorMessage(message)
+    setTimeout(() => {
+      setErrorMessage(null)
+    }, 3000)
+  }
+
   const handleAddItem = async (e: React.SubmitEvent) => {
     e.preventDefault()
-    if (!newItemName.trim()) {
+    if (!newItem.name.trim()) {
       return
     }
 
-    try {
-      await dispatch(
-        addGroceryItem({
-          name: newItemName.trim(),
-          quantity: newItemQuantity.trim() || null,
-          is_completed: false,
-        }),
-      ).unwrap()
-      setNewItemName('')
-      setNewItemQuantity('')
+    const result = await dispatch(
+      addGroceryItem({
+        name: newItem.name.trim(),
+        quantity: newItem.quantity?.trim() || null,
+        is_completed: false,
+      }),
+    )
+    if (addGroceryItem.fulfilled.match(result)) {
+      setNewItem(emptyNewItem)
       showSuccessMessage('Grocery item added successfully!')
-    } catch (err) {
-      console.error('Error adding grocery item:', err)
+    } else {
+      showErrorMessage('Failed to add the grocery item. Please try again.')
     }
   }
 
   const handleDeleteItem = async (item: GroceryItem) => {
-    try {
-      await dispatch(deleteGroceryItem(item.id)).unwrap()
+    const result = await dispatch(deleteGroceryItem(item.id))
+    if (deleteGroceryItem.fulfilled.match(result)) {
       showSuccessMessage('Grocery item deleted successfully!')
-    } catch (err) {
-      console.error('Error deleting grocery item:', err)
+    } else {
+      showErrorMessage('Failed to delete the grocery item. Please try again.')
     }
   }
 
   const handleToggleCompletion = async (item: GroceryItem) => {
     const newCompletedStatus = !item.is_completed
-    try {
-      await dispatch(
-        updateGroceryItem({
-          id: item.id,
-          updates: {
-            name: item.name,
-            quantity: item.quantity || undefined,
-            is_completed: newCompletedStatus,
-          },
-        }),
-      ).unwrap()
-    } catch (err) {
-      console.error('Error toggling grocery item completion:', err)
+    const result = await dispatch(
+      updateGroceryItem({
+        id: item.id,
+        updates: {
+          name: item.name,
+          quantity: item.quantity || undefined,
+          is_completed: newCompletedStatus,
+        },
+      }),
+    )
+    if (!updateGroceryItem.fulfilled.match(result)) {
+      showErrorMessage('Failed to update the grocery item. Please try again.')
     }
   }
 
   const handleStartEdit = (item: GroceryItem) => {
-    setEditingId(item.id)
-    setEditName(item.name)
-    setEditQuantity(item.quantity || '')
+    setEditingItem({ ...item })
   }
 
   const handleCancelEdit = () => {
-    setEditingId(null)
+    setEditingItem(null)
   }
 
-  const handleSaveEdit = async (item: GroceryItem) => {
-    if (!editName.trim()) {
+  const handleSaveEdit = async () => {
+    if (!editingItem || !editingItem.name.trim()) {
       return
     }
 
-    try {
-      await dispatch(
-        updateGroceryItem({
-          id: item.id,
-          updates: {
-            name: editName.trim(),
-            quantity: editQuantity.trim() || null,
-            is_completed: item.is_completed,
-          },
-        }),
-      ).unwrap()
-      setEditingId(null)
+    const result = await dispatch(
+      updateGroceryItem({
+        id: editingItem.id,
+        updates: {
+          name: editingItem.name.trim(),
+          quantity: editingItem.quantity?.trim() || null,
+          is_completed: editingItem.is_completed,
+        },
+      }),
+    )
+    if (updateGroceryItem.fulfilled.match(result)) {
+      setEditingItem(null)
       showSuccessMessage('Grocery item updated successfully!')
-    } catch (err) {
-      console.error('Error updating grocery item:', err)
+    } else {
+      showErrorMessage('Failed to update the grocery item. Please try again.')
     }
   }
 
@@ -121,11 +124,11 @@ export const GroceryListPage = () => {
     const completedIds = groceryItems
       .filter((item) => item.is_completed)
       .map((item) => item.id)
-    try {
-      await dispatch(clearCompletedGroceryItems(completedIds)).unwrap()
+    const result = await dispatch(clearCompletedGroceryItems(completedIds))
+    if (clearCompletedGroceryItems.fulfilled.match(result)) {
       showSuccessMessage('Completed items cleared successfully!')
-    } catch (err) {
-      console.error('Error clearing completed items:', err)
+    } else {
+      showErrorMessage('Failed to clear completed items. Please try again.')
     }
   }
 
@@ -143,7 +146,7 @@ export const GroceryListPage = () => {
     )
   }
 
-  if (error) {
+  if (error && groceryItems.length === 0) {
     return (
       <Container className='py-5 text-center'>
         <Alert variant='danger' className='mb-4'>
@@ -165,6 +168,11 @@ export const GroceryListPage = () => {
       {successMessage && (
         <Alert variant='success' className='mb-4'>
           {successMessage}
+        </Alert>
+      )}
+      {errorMessage && (
+        <Alert variant='danger' className='mb-4'>
+          {errorMessage}
         </Alert>
       )}
 
@@ -207,8 +215,8 @@ export const GroceryListPage = () => {
           <Form.Control
             type='text'
             placeholder='Item name (required)'
-            value={newItemName}
-            onChange={(e) => setNewItemName(e.target.value)}
+            value={newItem.name}
+            onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
             disabled={isLoading}
             required
             className='w-100'
@@ -217,8 +225,8 @@ export const GroceryListPage = () => {
           <Form.Control
             type='text'
             placeholder='Quantity (optional)'
-            value={newItemQuantity}
-            onChange={(e) => setNewItemQuantity(e.target.value)}
+            value={newItem.quantity ?? ''}
+            onChange={(e) => setNewItem({ ...newItem, quantity: e.target.value || null })}
             disabled={isLoading}
             className='w-100'
             style={{ maxWidth: '400px' }}
@@ -226,7 +234,7 @@ export const GroceryListPage = () => {
           <Button
             type='submit'
             variant='primary'
-            disabled={isLoading || !newItemName.trim()}
+            disabled={isLoading || !newItem.name.trim()}
             className='w-100'
             style={{ maxWidth: '400px' }}
           >
@@ -246,13 +254,13 @@ export const GroceryListPage = () => {
                 className={`border-0 border-bottom px-0 py-3 ${item.is_completed ? 'text-muted' : ''}`}
                 style={{ backgroundColor: 'transparent' }}
               >
-                {editingId === item.id ? (
+                {editingItem && editingItem.id === item.id ? (
                   <Row className='g-2 align-items-center'>
                     <Col md={4}>
                       <Form.Control
                         type='text'
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
+                        value={editingItem.name}
+                        onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
                         disabled={isLoading}
                         autoFocus
                         size='sm'
@@ -262,18 +270,20 @@ export const GroceryListPage = () => {
                       <Form.Control
                         type='text'
                         placeholder='Quantity (optional)'
-                        value={editQuantity}
-                        onChange={(e) => setEditQuantity(e.target.value)}
+                        value={editingItem.quantity ?? ''}
+                        onChange={(e) =>
+                          setEditingItem({ ...editingItem, quantity: e.target.value || null })
+                        }
                         disabled={isLoading}
                         size='sm'
                       />
                     </Col>
                     <Col md={5} className='d-flex gap-2 justify-content-end'>
                       <Button
-                        onClick={() => handleSaveEdit(item)}
+                        onClick={() => handleSaveEdit()}
                         variant='primary'
                         size='sm'
-                        disabled={isLoading || !editName.trim()}
+                        disabled={isLoading || !editingItem.name.trim()}
                       >
                         <i className='bi bi-check-lg'></i>
                       </Button>
