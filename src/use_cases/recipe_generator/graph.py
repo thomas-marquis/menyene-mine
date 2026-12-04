@@ -63,7 +63,7 @@ def build_graph(
     builder.add_edge(get_passed_recipes.NAME, generate_recipe.NAME)
     builder.add_edge(generate_recipe.NAME, END)
 
-    return builder.compile(checkpointer)  # pyright: ignore[reportUnknownMemberType]
+    return builder.compile(checkpointer)  # type: ignore[reportUnknownMemberType]
 
 
 # class RecipeGraphGenerator:
