@@ -47,15 +47,6 @@ _judge_llm: ContextVar[BaseChatModel | None] = ContextVar("judge_llm", default=N
 
 
 def get_llm() -> BaseChatModel:
-    """
-    Dependency for ChatMistralAI LLM instance.
-
-    Creates a single instance of ChatMistralAI and reuses it throughout the application.
-
-    Returns:
-        BaseChatModel: The LLM instance (ChatMistralAI or mock)
-    """
-
     if _llm.get() is None:
         settings = get_settings()
 
@@ -75,16 +66,6 @@ def get_llm() -> BaseChatModel:
 
 
 def get_judge_llm() -> BaseChatModel:
-    """
-    Dependency for the judge ChatMistralAI LLM instance.
-
-    Uses the judge-specific model, temperature and max tokens from the settings,
-    falling back to the AI model when no judge model is configured.
-
-    Returns:
-        BaseChatModel: The judge LLM instance
-    """
-
     if _judge_llm.get() is None:
         settings = get_settings()
 
@@ -188,20 +169,6 @@ def get_recipe_generator(
     meal_repository: Annotated[MealRepositoryPort, Depends(get_meal_repository)],
     recipe_repository: Annotated[RecipeRepositoryPort, Depends(get_recipe_repository)],
 ) -> RecipeGenerator:
-    """
-    Dependency for the graph-backed RecipeGenerator.
-
-    Builds the single recipe generation graph with the judge LLM, the generator
-    LLM and the repositories.
-
-    Args:
-        meal_repository: Meal repository for fetching meal history
-        recipe_repository: Recipe repository for fetching recipe details
-
-    Returns:
-        RecipeGenerator: The graph-backed recipe generator
-    """
-
     if _recipe_generator.get() is None:
         _recipe_generator.set(
             RecipeGenerator(
@@ -220,8 +187,6 @@ def get_recipe_draft_use_cases(
     recipe_repository: Annotated[RecipeRepositoryPort, Depends(get_recipe_repository)],
     recipe_generator: Annotated[RecipeGenerator, Depends(get_recipe_generator)],
 ) -> RecipeDraftUseCases:
-    """Dependency for RecipeDraftUseCases."""
-
     if _recipe_draft_use_cases.get() is None:
         _recipe_draft_use_cases.set(
             RecipeDraftUseCases(
@@ -236,33 +201,28 @@ def get_recipe_draft_use_cases(
 def override_recipe_repository(
     impl: RecipeRepositoryPort,
 ) -> None:
-    """Override dependency for RecipeRepository."""
     _recipe_repository.set(impl)
 
 
 def override_recipe_draft_repository(
     impl: RecipeDraftRepositoryPort,
 ) -> None:
-    """Override dependency for RecipeDraftRepository."""
     _recipe_draft_repository.set(impl)
 
 
 def override_grocery_repository(
     impl: GroceryRepositoryPort,
 ) -> None:
-    """Override dependency for GroceryRepository."""
     _grocery_repository.set(impl)
 
 
 def override_meal_repository(
     impl: MealRepositoryPort,
 ) -> None:
-    """Override dependency for MealRepository."""
     _meal_repository.set(impl)
 
 
 def override_llm(
     impl: BaseChatModel,
 ) -> None:
-    """Override dependency for LLM."""
     _llm.set(impl)
