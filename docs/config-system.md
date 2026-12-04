@@ -236,24 +236,20 @@ Settings are loaded from multiple sources in this order (later sources override 
 The system integrates with FastAPI's dependency injection:
 
 ```python
-from src.di import get_ai_recipe_generator, get_llm_judge
+from src.di import get_recipe_generator
+from src.use_cases.recipe_generator import RecipeGenerator
 from fastapi import Depends
 
 
 @app.post("/generate")
 async def generate_recipe(
     prompt: str,
-    generator: RecipeGenerator = Depends(get_ai_recipe_generator),
-    judge: LLMJudge = Depends(get_llm_judge),
+    generator: RecipeGenerator = Depends(get_recipe_generator),
 ):
-    # Validate prompt
-    is_valid, error = await judge.validate_prompt(prompt)
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error)
-
-    # Generate recipe
-    recipes = await generator.generate_recipes(prompt)
-    return recipes
+    # Instruction validation, meal context and generation retries
+    # all happen inside the generator's graph
+    recipe = await generator.generate_recipe(prompt)
+    return recipe
 ```
 
 ## Best Practices
