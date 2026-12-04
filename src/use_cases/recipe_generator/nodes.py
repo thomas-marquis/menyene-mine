@@ -1,17 +1,23 @@
 import asyncio
 from datetime import date, timedelta
+from typing import Protocol
 
 from langchain.chat_models import BaseChatModel
 from langchain.messages import HumanMessage, SystemMessage
 from langchain_core.messages.base import BaseMessage
 from langgraph.constants import END
-from langgraph.errors import NodeError
 
 from ...config.prompt_loader import PromptLoader
 from ...domain.exceptions import InvalidInstructionError
 from ...domain.ports import MealRepositoryPort, RecipeRepositoryPort
 from .models import GeneratedRecipe, InstructionValidationResult
 from .state import RecipeGenerationState
+
+
+class Node(Protocol):
+    NAME: str
+
+    async def __call__(self, state: RecipeGenerationState) -> RecipeGenerationState: ...
 
 
 class GetPreviousRecipes:
@@ -52,7 +58,7 @@ class ValidateUserInstruction:
         instruction = state.get("instruction", "")
 
         if not instruction.strip():
-            raise InvalidInstructionError("Please enter a recipe instruction")
+            return {"error": InvalidInstructionError("Please enter a recipe instruction")}
 
         validation_prompt = self._instruction_validation_template.render(
             instruction=instruction,
@@ -64,39 +70,38 @@ class ValidateUserInstruction:
             HumanMessage(content=validation_prompt),
         ]
 
-        llm_with_structured_output = self._llm.with_structured_output(InstructionValidationResult)
-
         try:
-            response = await llm_with_structured_output.ainvoke(messages)
-            validation_result: InstructionValidationResult = response  # type: ignore[assignment]
-
-            if not hasattr(validation_result, "status"):
-                raise InvalidInstructionError("Invalid response from validation service. Please try again.")
-
-            if validation_result.status.lower() == "valid":
-                return {}
-            else:
-                reason = validation_result.reason or "Invalid instruction"
-                if "vague" in reason.lower() or "not specific" in reason.lower():
-                    raise InvalidInstructionError(
-                        "Your instruction is a bit vague. Try adding more details like: "
-                        "'Make a quick vegetarian pasta with tomatoes and basil' or "
-                        "'Create a spicy Thai curry with chicken and coconut milk'"
-                    )
-                elif "not about" in reason.lower() or "not recipe" in reason.lower():
-                    raise InvalidInstructionError(
-                        "Please enter a recipe instruction. For example: "
-                        "'Make a chocolate cake' or 'Create a healthy salad'"
-                    )
-                else:
-                    raise InvalidInstructionError(reason)
+            llm_with_structured_output = self._llm.with_structured_output(InstructionValidationResult)
+            validation_result = await llm_with_structured_output.ainvoke(messages)
         except Exception as e:
-            raise InvalidInstructionError(f"Failed to validate instruction: {str(e)}") from None
+            return {"error": InvalidInstructionError(f"Failed to validate instruction: {e}")}
 
-    def is_valid(self, state: RecipeGenerationState, error: NodeError) -> str:
-        if isinstance(error.error, InvalidInstructionError):
+        if not isinstance(validation_result, InstructionValidationResult):
+            return {"error": InvalidInstructionError("Invalid response from validation service. Please try again.")}
+
+        if validation_result.status.lower() == "valid":
+            return {}
+
+        reason = validation_result.reason or "Invalid instruction"
+        return {"error": InvalidInstructionError(self._invalid_reason_message(reason))}
+
+    def route_after_validation(self, state: RecipeGenerationState) -> str:
+        if state.get("error") is not None:
             return END
-        return GetPreviousRecipes.NAME
+        if state.get("include_meal_context", True):
+            return GetPreviousRecipes.NAME
+        return GenerateNewRecipe.NAME
+
+    def _invalid_reason_message(self, reason: str) -> str:
+        if "vague" in reason.lower() or "not specific" in reason.lower():
+            return (
+                "Your instruction is a bit vague. Try adding more details like: "
+                "'Make a quick vegetarian pasta with tomatoes and basil' or "
+                "'Create a spicy Thai curry with chicken and coconut milk'"
+            )
+        if "not about" in reason.lower() or "not recipe" in reason.lower():
+            return "Please enter a recipe instruction. For example: 'Make a chocolate cake' or 'Create a healthy salad'"
+        return reason
 
 
 class GenerateNewRecipe:
@@ -108,11 +113,13 @@ class GenerateNewRecipe:
         self._generation_template = prompt_loader.load("recipe_generation")
 
     async def __call__(self, state: RecipeGenerationState) -> RecipeGenerationState:
+        attempts = state.get("attempts", 0) + 1
+
         try:
             system_prompt = self._system_template.render()
             generation_prompt = self._generation_template.render(
-                instruction=state.instruction,
-                recent_meals=state.recent_meals or [],
+                instruction=state.get("instruction", ""),
+                recent_meals=state.get("recent_meals") or [],
             )
 
             messages: list[BaseMessage] = [
@@ -121,24 +128,18 @@ class GenerateNewRecipe:
             ]
 
             llm_with_structured_output = self._llm.with_structured_output(GeneratedRecipe)
+            recipe = await llm_with_structured_output.ainvoke(messages)
 
-            response = await llm_with_structured_output.ainvoke(messages)
-            recipe: GeneratedRecipe = response  # type: ignore[assignment]
+            if not isinstance(recipe, GeneratedRecipe):
+                raise ValueError("Invalid response from generation service")
 
-            return RecipeGenerationState(
-                instruction=state.instruction,
-                recent_meals=state.recent_meals,
-                attempts=state.attempts + 1,
-                max_attempts=state.max_attempts,
-                error=None,
-                recipe=recipe,
-            )
+            return {"recipe": recipe, "attempts": attempts, "error": None}
         except Exception as e:
-            return RecipeGenerationState(
-                instruction=state.instruction,
-                recent_meals=state.recent_meals,
-                attempts=state.attempts + 1,
-                max_attempts=state.max_attempts,
-                error=str(e),
-                recipe=None,
-            )
+            return {"recipe": None, "attempts": attempts, "error": e}
+
+    def should_retry(self, state: RecipeGenerationState) -> str:
+        if state.get("error") is None:
+            return END
+        if state.get("attempts", 0) < state.get("max_attempts", 3):
+            return self.NAME
+        return END
