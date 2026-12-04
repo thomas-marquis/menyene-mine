@@ -7,10 +7,9 @@ from typing import Any
 
 from ..domain.entities.recipe import Recipe
 from ..domain.entities.recipe_draft import RecipeDraft, RecipeDraftContent, RecipeDraftStatus
-from ..domain.exceptions import InvalidInstructionError
 from ..domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
 from ..domain.ports.recipe_repository import RecipeRepositoryPort
-from .recipe_generator.graph import Graph
+from .recipe_generator import RecipeGenerator
 
 
 class RecipeDraftUseCases:
@@ -20,15 +19,11 @@ class RecipeDraftUseCases:
         self,
         draft_repository: RecipeDraftRepositoryPort,
         recipe_repository: RecipeRepositoryPort,
-        # recipe_generator: RecipeGenerator,
-        # judge: Judge,
-        graph: Graph,
+        recipe_generator: RecipeGenerator,
     ) -> None:
         self._draft_repository = draft_repository
         self._recipe_repository = recipe_repository
-        # self._recipe_generator = recipe_generator
-        # self._llm_judge = judge
-        self._graph = graph
+        self._recipe_generator = recipe_generator
 
     async def generate_drafts(
         self,
@@ -37,11 +32,11 @@ class RecipeDraftUseCases:
         include_meal_context: bool = True,
     ) -> list[RecipeDraft]:
         """
-        Generate recipe drafts from a user instruction using AI with LLM validation.
+        Generate recipe drafts from a user instruction using the AI generation graph.
 
         Args:
             user_instruction: The user's instruction for recipe generation
-            max_drafts: Maximum number of drafts to generate (configurable)
+            max_drafts: Maximum number of drafts to generate (v1 generates a single draft)
             include_meal_context: Whether to include recent meal history in the generation context
 
         Returns:
@@ -49,14 +44,8 @@ class RecipeDraftUseCases:
 
         Raises:
             InvalidInstructionError: If instruction validation fails
-            RecipeGenerationError: If no recipes can be generated
-            RecipeValidationError: If no valid recipes can be generated
+            RecipeGenerationError: If no recipe can be generated
         """
-
-        try:
-            await self._llm_judge.validate_instruction(user_instruction)
-        except InvalidInstructionError as e:
-            raise InvalidInstructionError(str(e)) from None
 
         recipe = await self._recipe_generator.generate_recipe(
             user_instruction,

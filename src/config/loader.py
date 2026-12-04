@@ -163,15 +163,15 @@ class ConfigLoader:
         Get a specific setting by dot-separated path.
 
         Args:
-            path: Dot-separated path to the setting (e.g., "ai.enabled", "database.url")
+            path: Dot-separated path to the setting (e.g., "ai.model", "database.url")
             default: Default value if setting not found
 
         Returns:
             The setting value or default
 
         Example:
-            >>> loader.get_setting("ai.enabled")
-            True
+            >>> loader.get_setting("ai.model")
+            "mistral-medium"
             >>> loader.get_setting("nonexistent.setting", default=False)
             False
         """

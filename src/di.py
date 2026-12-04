@@ -25,7 +25,7 @@ from .infra.repositories.recipe_repository import RecipeRepositoryImpl
 from .use_cases.grocery_use_cases import GroceryUseCases
 from .use_cases.meal_use_cases import MealUseCases
 from .use_cases.recipe_draft_use_cases import RecipeDraftUseCases
-from .use_cases.recipe_generation_workflow import RecipeGenerationWorkflow
+from .use_cases.recipe_generator import RecipeGenerator
 from .use_cases.recipe_use_cases import RecipeUseCases
 from .use_cases.stats_use_cases import StatsUseCases
 
@@ -41,10 +41,9 @@ _grocery_use_cases: ContextVar[GroceryUseCases | None] = ContextVar("grocery_use
 _meal_repository: ContextVar[MealRepositoryPort | None] = ContextVar("meal_repository", default=None)
 _meal_use_cases: ContextVar[MealUseCases | None] = ContextVar("meal_use_cases", default=None)
 _stats_use_cases: ContextVar[StatsUseCases | None] = ContextVar("stats_use_cases", default=None)
-_recipe_generation_workflow: ContextVar[RecipeGenerationWorkflow | None] = ContextVar(
-    "recipe_generation_workflow", default=None
-)
+_recipe_generator: ContextVar[RecipeGenerator | None] = ContextVar("recipe_generator", default=None)
 _llm: ContextVar[BaseChatModel | None] = ContextVar("llm", default=None)
+_judge_llm: ContextVar[BaseChatModel | None] = ContextVar("judge_llm", default=None)
 
 
 def get_llm() -> BaseChatModel:
@@ -73,6 +72,35 @@ def get_llm() -> BaseChatModel:
         )
 
     return _llm.get()  # type: ignore
+
+
+def get_judge_llm() -> BaseChatModel:
+    """
+    Dependency for the judge ChatMistralAI LLM instance.
+
+    Uses the judge-specific model, temperature and max tokens from the settings,
+    falling back to the AI model when no judge model is configured.
+
+    Returns:
+        BaseChatModel: The judge LLM instance
+    """
+
+    if _judge_llm.get() is None:
+        settings = get_settings()
+
+        if not settings.mistral_api_key:
+            raise RuntimeError("LLM init failed. Please provide a Mistral API key.")
+
+        _judge_llm.set(
+            ChatMistralAI(
+                mistral_api_key=settings.mistral_api_key,
+                model=settings.judge_model_resolved,
+                temperature=settings.judge_temperature,
+                max_tokens=settings.judge_max_tokens,
+            )
+        )
+
+    return _judge_llm.get()  # type: ignore
 
 
 def get_recipe_repository(
@@ -156,86 +184,41 @@ def get_stats_use_cases(
     return _stats_use_cases.get()  # type: ignore
 
 
-def get_ai_recipe_generator(
+def get_recipe_generator(
     meal_repository: Annotated[MealRepositoryPort, Depends(get_meal_repository)],
     recipe_repository: Annotated[RecipeRepositoryPort, Depends(get_recipe_repository)],
 ) -> RecipeGenerator:
     """
-    Dependency for AIRecipeGenerator.
+    Dependency for the graph-backed RecipeGenerator.
 
-    Creates the appropriate generator based on settings and injects the LLM and repositories.
+    Builds the single recipe generation graph with the judge LLM, the generator
+    LLM and the repositories.
 
     Args:
         meal_repository: Meal repository for fetching meal history
         recipe_repository: Recipe repository for fetching recipe details
 
     Returns:
-        RecipeGenerator: Either RecipeAIGenerator or MockRecipeAIGenerator
+        RecipeGenerator: The graph-backed recipe generator
     """
 
-    settings = get_settings()
-
-    if settings.ai_enabled:
-        return RecipeAIGenerator(
-            llm=get_llm(),
-            max_attempts=3,
-            meal_repository=meal_repository,
-            recipe_repository=recipe_repository,
-        )
-
-    return MockRecipeAIGenerator()
-
-
-def get_judge() -> Judge:
-    """
-    Dependency for Judge service.
-
-    Creates the LLM Judge or Mock Judge based on AI settings.
-
-    Returns:
-        Judge: The judge service (LLMJudge or MockJudge)
-    """
-
-    settings = get_settings()
-
-    if settings.ai_enabled:
-        return LLMJudge(llm=get_llm())
-    else:
-        return MockJudge()
-
-
-def get_recipe_generation_workflow(
-    generator: Annotated[RecipeGenerator, Depends(get_ai_recipe_generator)],
-    judge: Annotated[Judge, Depends(get_judge)],
-) -> RecipeGenerationWorkflow:
-    """
-    Dependency for RecipeGenerationWorkflow.
-
-    Creates the workflow with injected generator and judge.
-
-    Args:
-        generator: The recipe generator service
-        judge: The LLM judge service
-
-    Returns:
-        RecipeGenerationWorkflow: The workflow with injected dependencies
-    """
-
-    if _recipe_generation_workflow.get() is None:
-        _recipe_generation_workflow.set(
-            RecipeGenerationWorkflow(
-                generator=generator,
-                judge=judge,
+    if _recipe_generator.get() is None:
+        _recipe_generator.set(
+            RecipeGenerator(
+                judge_llm=get_judge_llm(),
+                llm=get_llm(),
+                meal_repository=meal_repository,
+                recipe_repository=recipe_repository,
+                max_attempts=3,
             )
         )
-    return _recipe_generation_workflow.get()  # type: ignore
+    return _recipe_generator.get()  # type: ignore
 
 
 def get_recipe_draft_use_cases(
     draft_repository: Annotated[RecipeDraftRepositoryPort, Depends(get_recipe_draft_repository)],
     recipe_repository: Annotated[RecipeRepositoryPort, Depends(get_recipe_repository)],
-    ai_generator: Annotated[RecipeGenerator, Depends(get_ai_recipe_generator)],
-    judge: Annotated[Judge, Depends(get_judge)],
+    recipe_generator: Annotated[RecipeGenerator, Depends(get_recipe_generator)],
 ) -> RecipeDraftUseCases:
     """Dependency for RecipeDraftUseCases."""
 
@@ -244,8 +227,7 @@ def get_recipe_draft_use_cases(
             RecipeDraftUseCases(
                 draft_repository=draft_repository,
                 recipe_repository=recipe_repository,
-                recipe_generator=ai_generator,
-                judge=judge,
+                recipe_generator=recipe_generator,
             )
         )
     return _recipe_draft_use_cases.get()  # type: ignore

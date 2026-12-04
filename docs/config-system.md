@@ -37,14 +37,12 @@ DATABASE_URL=sqlite+aiosqlite:///./menyene_mine.db
 ENVIRONMENT=local
 
 # AI Configuration
-AI_ENABLED=False
 MISTRAL_API_KEY=your_api_key_here
 AI_MODEL=mistral-medium
 AI_MAX_DRAFTS=1
 AI_TEMPERATURE=0.7
 
 # LLM Judge Configuration
-JUDGE_ENABLED=true
 JUDGE_MODEL=
 JUDGE_TEMPERATURE=0.3
 JUDGE_MAX_TOKENS=500
@@ -78,13 +76,11 @@ The system supports multiple environments through the `ENVIRONMENT` variable. Ea
    ```yaml
    # config/production/settings.yaml
    ai:
-     enabled: true
      model: mistral-large
      max_drafts: 1
      temperature: 0.5
    
    judge:
-     enabled: true
      temperature: 0.2
    ```
 
@@ -217,9 +213,9 @@ from src.config import Settings, get_settings
 settings = get_settings()
 
 # Access settings
-print(settings.ai_enabled)
+print(settings.ai_model)
 print(settings.mistral_api_key)
-print(settings.judge_enabled)
+print(settings.judge_model)
 
 # Reset settings cache (for testing)
 from src.config import reset_settings
