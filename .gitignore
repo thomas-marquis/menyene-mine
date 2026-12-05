@@ -53,3 +53,5 @@ config/**/.env.*
 /.vscode
 /opencode.json
 /coverage.xml
+# Local database backups
+menyene_mine.db.bckp

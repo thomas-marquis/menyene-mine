@@ -7,7 +7,7 @@ and verifies per-table counts match between source and destination.
 
 Usage:
     uv run python scripts/migrate_sqlite_to_postgres.py \
-        --sqlite-path ./menyene_mine.db \
+        --sqlite-path ./menyene_mine.db.bckp \
         --postgres-url postgresql+asyncpg://menyene_mine:menyene_mine@localhost:5432/menyene_mine
 """
 
@@ -226,7 +226,7 @@ async def run(sqlite_path: str, postgres_url: str) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Copy SQLite data into Postgres")
-    parser.add_argument("--sqlite-path", default="./menyene_mine.db", help="Path to the SQLite database file")
+    parser.add_argument("--sqlite-path", default="./menyene_mine.db.bckp", help="Path to the SQLite database file")
     parser.add_argument(
         "--postgres-url",
         default="postgresql+asyncpg://menyene_mine:menyene_mine@localhost:5432/menyene_mine",

@@ -6,6 +6,7 @@ import os
 from collections.abc import Generator
 
 import pytest
+from pydantic import ValidationError
 
 from src.config import (
     AIConfig,
@@ -35,7 +36,7 @@ class TestNewConfigSystem:
         """Test that settings are loaded from YAML file."""
         os.environ["MISTRAL_API_KEY"] = "test_key_123"
         os.environ["JUDGE_MODEL"] = "test_judge"
-        old_database_url = os.environ.pop("DATABASE_URL", None)
+        os.environ["DATABASE_URL"] = "postgresql+asyncpg://menyene_mine:menyene_mine@localhost:5432/menyene_mine"
 
         try:
             settings = get_settings()
@@ -43,7 +44,7 @@ class TestNewConfigSystem:
             # Check values from YAML
             assert settings.app_name == "menyene-mine"
             assert settings.debug is True
-            assert settings.database_url == "sqlite+aiosqlite:///./menyene_mine.db"
+            assert settings.database_url == "postgresql+asyncpg://menyene_mine:menyene_mine@localhost:5432/menyene_mine"
             assert settings.ai_model == "mistral-small-latest"
             assert settings.ai_max_drafts == 1
             assert settings.ai_temperature == 0.7
@@ -54,8 +55,7 @@ class TestNewConfigSystem:
         finally:
             del os.environ["MISTRAL_API_KEY"]
             del os.environ["JUDGE_MODEL"]
-            if old_database_url is not None:
-                os.environ["DATABASE_URL"] = old_database_url
+            del os.environ["DATABASE_URL"]
 
     def test_cors_origins_parsed_from_string(self) -> None:
         """Test that comma-separated CORS origins are parsed into a list."""
@@ -64,23 +64,13 @@ class TestNewConfigSystem:
         assert "http://localhost:3000" in settings.cors_origins
         assert "http://localhost:5173" in settings.cors_origins
 
-    def test_should_use_sqlite_database_url_when_database_url_env_unset(self) -> None:
-        """Test that database.url falls back to SQLite when DATABASE_URL is not set."""
-        old_database_url = os.environ.pop("DATABASE_URL", None)
-        old_app_env = os.environ.pop("APP_ENV", None)
-
-        try:
-            # Given DATABASE_URL is unset and the local environment is active
-            # When settings load
-            settings = get_settings()
-
-            # Then database.url is the SQLite fallback from config/local/settings.yaml
-            assert settings.database_url == "sqlite+aiosqlite:///./menyene_mine.db"
-        finally:
-            if old_database_url is not None:
-                os.environ["DATABASE_URL"] = old_database_url
-            if old_app_env is not None:
-                os.environ["APP_ENV"] = old_app_env
+    def test_should_reject_unresolved_database_url_placeholder(self) -> None:
+        """Test that an unresolved DATABASE_URL placeholder fails validation instead of falling back to SQLite."""
+        # Given a database url that is still an unresolved env placeholder
+        # When the model validates it
+        # Then it raises instead of silently using a placeholder/SQLite default
+        with pytest.raises(ValidationError):
+            DatabaseConfig(url="$DATABASE_URL")
 
     def test_should_use_env_database_url_when_database_url_env_set(self) -> None:
         """Test that DATABASE_URL overrides the local yaml default (e.g. compose Postgres)."""

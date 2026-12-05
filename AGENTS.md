@@ -118,4 +118,4 @@ Python 3.14, line-length 120, strict mypy. CI order: lint → format → typeche
 
 ## Database
 
-SQLite + aiosqlite async, SQLAlchemy ORM. Session via `AsyncSession` from `src/infra/db.py`.
+Postgres + asyncpg async, SQLAlchemy ORM. Session via `AsyncSession` from `src/infra/db.py`. `DATABASE_URL` is required (no fallback); local dev gets Postgres from `docker compose up`.
