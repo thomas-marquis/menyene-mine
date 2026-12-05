@@ -257,3 +257,29 @@ def override_llm(
     impl: BaseChatModel,
 ) -> None:
     _llm.set(impl)
+
+
+async def run_generation_background_task(draft_id: int) -> None:
+    """Background task entry point: builds its own dependencies from SessionLocal
+    and runs the generation graph for the given draft.
+
+    Must never use the request-scoped session — by the time this runs the
+    request has already returned and its session is closed.
+    """
+    async with SessionLocal() as session:
+        draft_repo = RecipeDraftRepositoryImpl(session, SessionLocal)
+        recipe_repo = RecipeRepositoryImpl(session, SessionLocal)
+        meal_repo = MealRepositoryImpl(session)
+        generator = RecipeGenerator(
+            judge_llm=get_judge_llm(),
+            llm=get_llm(),
+            meal_repository=meal_repo,
+            recipe_repository=recipe_repo,
+            max_attempts=3,
+        )
+        use_cases = RecipeDraftUseCases(
+            draft_repository=draft_repo,
+            recipe_repository=recipe_repo,
+            recipe_generator=generator,
+        )
+        await use_cases.run_generation(draft_id)

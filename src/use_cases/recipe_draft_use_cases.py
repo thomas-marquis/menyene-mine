@@ -7,6 +7,7 @@ from typing import Any
 
 from ..domain.entities.recipe import Recipe
 from ..domain.entities.recipe_draft import RecipeDraft, RecipeDraftContent, RecipeDraftStatus
+from ..domain.exceptions import DomainException
 from ..domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
 from ..domain.ports.recipe_repository import RecipeRepositoryPort
 from .recipe_generator import RecipeGenerator
@@ -25,43 +26,49 @@ class RecipeDraftUseCases:
         self._recipe_repository = recipe_repository
         self._recipe_generator = recipe_generator
 
-    async def generate_drafts(
+    async def create_generating_draft(
         self,
         user_instruction: str,
-        max_drafts: int = 10,
         include_meal_context: bool = True,
-    ) -> list[RecipeDraft]:
-        """
-        Generate recipe drafts from a user instruction using the AI generation graph.
-
-        Args:
-            user_instruction: The user's instruction for recipe generation
-            max_drafts: Maximum number of drafts to generate (v1 generates a single draft)
-            include_meal_context: Whether to include recent meal history in the generation context
-
-        Returns:
-            List of created RecipeDraft entities
-
-        Raises:
-            InvalidInstructionError: If instruction validation fails
-            RecipeGenerationError: If no recipe can be generated
-        """
-
-        recipe = await self._recipe_generator.generate_recipe(
-            user_instruction,
-            include_meal_context=include_meal_context,
-        )
-
+    ) -> RecipeDraft:
+        """Create a draft with status=generating so the POST can return immediately."""
         draft = RecipeDraft(
             user_instruction=user_instruction,
-            generated_content=recipe,
-            status=RecipeDraftStatus.DRAFT,
+            generated_content={},
+            status=RecipeDraftStatus.GENERATING,
+            include_meal_context=include_meal_context,
             created_at=datetime.now(),
             updated_at=datetime.now(),
         )
-        created_draft = await self._draft_repository.create(draft)
+        return await self._draft_repository.create(draft)
 
-        return [created_draft]
+    async def run_generation(self, draft_id: int) -> None:
+        """Run the generation graph for a draft and update its row on completion.
+
+        On success the draft becomes DRAFT with generated_content; on any
+        failure it becomes FAILED with a human-readable error_message.
+        """
+        draft = await self._draft_repository.get_by_id(draft_id)
+        if draft is None:
+            return
+
+        try:
+            recipe = await self._recipe_generator.generate_recipe(
+                draft.user_instruction or "",
+                include_meal_context=draft.include_meal_context,
+            )
+            draft.generated_content = recipe
+            draft.status = RecipeDraftStatus.DRAFT
+            draft.error_message = None
+        except DomainException as e:
+            draft.status = RecipeDraftStatus.FAILED
+            draft.error_message = e.message
+        except Exception as e:
+            draft.status = RecipeDraftStatus.FAILED
+            draft.error_message = str(e)
+
+        draft.updated_at = datetime.now()
+        await self._draft_repository.update(draft)
 
     async def get_draft(self, draft_id: int) -> RecipeDraft | None:
         """Get a specific recipe draft by ID."""

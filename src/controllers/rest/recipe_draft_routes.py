@@ -4,9 +4,9 @@ API routes for recipe drafts.
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
-from ...di import get_recipe_draft_use_cases, get_recipe_use_cases
+from ...di import get_recipe_draft_use_cases, get_recipe_use_cases, run_generation_background_task
 from ...domain.entities.recipe_draft import RecipeDraft, RecipeDraftStatus
 from ...use_cases.recipe_draft_use_cases import RecipeDraftUseCases
 from ...use_cases.recipe_use_cases import RecipeUseCases
@@ -45,28 +45,28 @@ def _draft_entity_to_response(draft: Any) -> RecipeDraftResponse:
 
 @router.post(
     "/generate",
-    response_model=list[RecipeDraftResponse],
+    response_model=RecipeDraftResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Generate recipe drafts from an instruction",
-    description="Uses AI to generate recipe drafts based on user instructions",
+    summary="Start generating a recipe draft from an instruction",
+    description="Creates a generating draft and returns it immediately; generation runs in the background",
 )
-async def generate_drafts_endpoint(
+async def generate_draft_endpoint(
     request: RecipeDraftGenerateRequest,
+    background_tasks: BackgroundTasks,
     use_cases: RecipeDraftUseCasesDep,
-) -> list[RecipeDraftResponse]:
-    """Generate recipe drafts from a user instruction."""
-    try:
-        drafts = await use_cases.generate_drafts(
-            user_instruction=request.instruction,
-            max_drafts=request.max_drafts,
-            include_meal_context=request.include_meal_context,
-        )
-        return [_draft_entity_to_response(d) for d in drafts]
-    except Exception as e:
+) -> RecipeDraftResponse:
+    """Create a generating draft and schedule the background generation task."""
+    draft = await use_cases.create_generating_draft(
+        user_instruction=request.instruction,
+        include_meal_context=request.include_meal_context,
+    )
+    if draft.id is None:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate drafts: {str(e)}",
-        ) from e
+            detail="Failed to create draft",
+        )
+    background_tasks.add_task(run_generation_background_task, draft.id)
+    return _draft_entity_to_response(draft)
 
 
 @router.get(
