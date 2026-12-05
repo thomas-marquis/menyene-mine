@@ -35,6 +35,7 @@ class TestNewConfigSystem:
         """Test that settings are loaded from YAML file."""
         os.environ["MISTRAL_API_KEY"] = "test_key_123"
         os.environ["JUDGE_MODEL"] = "test_judge"
+        old_database_url = os.environ.pop("DATABASE_URL", None)
 
         try:
             settings = get_settings()
@@ -53,6 +54,8 @@ class TestNewConfigSystem:
         finally:
             del os.environ["MISTRAL_API_KEY"]
             del os.environ["JUDGE_MODEL"]
+            if old_database_url is not None:
+                os.environ["DATABASE_URL"] = old_database_url
 
     def test_cors_origins_parsed_from_string(self) -> None:
         """Test that comma-separated CORS origins are parsed into a list."""
@@ -60,6 +63,46 @@ class TestNewConfigSystem:
         assert isinstance(settings.cors_origins, list)
         assert "http://localhost:3000" in settings.cors_origins
         assert "http://localhost:5173" in settings.cors_origins
+
+    def test_should_use_sqlite_database_url_when_database_url_env_unset(self) -> None:
+        """Test that database.url falls back to SQLite when DATABASE_URL is not set."""
+        old_database_url = os.environ.pop("DATABASE_URL", None)
+        old_app_env = os.environ.pop("APP_ENV", None)
+
+        try:
+            # Given DATABASE_URL is unset and the local environment is active
+            # When settings load
+            settings = get_settings()
+
+            # Then database.url is the SQLite fallback from config/local/settings.yaml
+            assert settings.database_url == "sqlite+aiosqlite:///./menyene_mine.db"
+        finally:
+            if old_database_url is not None:
+                os.environ["DATABASE_URL"] = old_database_url
+            if old_app_env is not None:
+                os.environ["APP_ENV"] = old_app_env
+
+    def test_should_use_env_database_url_when_database_url_env_set(self) -> None:
+        """Test that DATABASE_URL overrides the local yaml default (e.g. compose Postgres)."""
+        pg_url = "postgresql+asyncpg://menyene_mine:menyene_mine@db:5432/menyene_mine"
+        old_database_url = os.environ.get("DATABASE_URL")
+        old_app_env = os.environ.pop("APP_ENV", None)
+        os.environ["DATABASE_URL"] = pg_url
+
+        try:
+            # Given DATABASE_URL points at Postgres and the local environment is active
+            # When settings load
+            settings = get_settings()
+
+            # Then database.url is the env override
+            assert settings.database_url == pg_url
+        finally:
+            if old_database_url is None:
+                del os.environ["DATABASE_URL"]
+            else:
+                os.environ["DATABASE_URL"] = old_database_url
+            if old_app_env is not None:
+                os.environ["APP_ENV"] = old_app_env
 
     def test_environment_detection(self) -> None:
         """Test environment detection from APP_ENV variable."""

@@ -1,5 +1,29 @@
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: menyene_mine
+      POSTGRES_PASSWORD: menyene_mine
+      POSTGRES_DB: menyene_mine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U menyene_mine -d menyene_mine"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "5432:5432"
+
   app:
     build: .
     ports:
       - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://menyene_mine:menyene_mine@db:5432/menyene_mine
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
