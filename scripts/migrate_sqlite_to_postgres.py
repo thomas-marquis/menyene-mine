@@ -180,6 +180,17 @@ async def run(sqlite_path: str, postgres_url: str) -> int:
 
     async with sqlite_session_factory() as sqlite_session:
         async with pg_session_factory() as pg_session:
+            non_empty = [t for t in TABLES_IN_FK_ORDER if await count_rows(pg_session, t) > 0]
+            if non_empty:
+                print(
+                    f"Target Postgres already contains data in: {', '.join(non_empty)}. "
+                    "This is a one-shot script — wipe the target schema first if you want to re-run it.",
+                    file=sys.stderr,
+                )
+                await sqlite_engine.dispose()
+                await pg_engine.dispose()
+                return 1
+
             async with pg_session.begin():
                 for table in TABLES_IN_FK_ORDER:
                     copied, _ = await copy_table(sqlite_session, pg_session, table)
