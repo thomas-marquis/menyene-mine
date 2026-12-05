@@ -37,14 +37,12 @@ DATABASE_URL=sqlite+aiosqlite:///./menyene_mine.db
 ENVIRONMENT=local
 
 # AI Configuration
-AI_ENABLED=False
 MISTRAL_API_KEY=your_api_key_here
 AI_MODEL=mistral-medium
 AI_MAX_DRAFTS=1
 AI_TEMPERATURE=0.7
 
 # LLM Judge Configuration
-JUDGE_ENABLED=true
 JUDGE_MODEL=
 JUDGE_TEMPERATURE=0.3
 JUDGE_MAX_TOKENS=500
@@ -78,13 +76,11 @@ The system supports multiple environments through the `ENVIRONMENT` variable. Ea
    ```yaml
    # config/production/settings.yaml
    ai:
-     enabled: true
      model: mistral-large
      max_drafts: 1
      temperature: 0.5
    
    judge:
-     enabled: true
      temperature: 0.2
    ```
 
@@ -217,9 +213,9 @@ from src.config import Settings, get_settings
 settings = get_settings()
 
 # Access settings
-print(settings.ai_enabled)
+print(settings.ai_model)
 print(settings.mistral_api_key)
-print(settings.judge_enabled)
+print(settings.judge_model)
 
 # Reset settings cache (for testing)
 from src.config import reset_settings
@@ -240,24 +236,20 @@ Settings are loaded from multiple sources in this order (later sources override 
 The system integrates with FastAPI's dependency injection:
 
 ```python
-from src.di import get_ai_recipe_generator, get_llm_judge
+from src.di import get_recipe_generator
+from src.use_cases.recipe_generator import RecipeGenerator
 from fastapi import Depends
 
 
 @app.post("/generate")
 async def generate_recipe(
     prompt: str,
-    generator: RecipeGenerator = Depends(get_ai_recipe_generator),
-    judge: LLMJudge = Depends(get_llm_judge),
+    generator: RecipeGenerator = Depends(get_recipe_generator),
 ):
-    # Validate prompt
-    is_valid, error = await judge.validate_prompt(prompt)
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error)
-
-    # Generate recipe
-    recipes = await generator.generate_recipes(prompt)
-    return recipes
+    # Instruction validation, meal context and generation retries
+    # all happen inside the generator's graph
+    recipe = await generator.generate_recipe(prompt)
+    return recipe
 ```
 
 ## Best Practices

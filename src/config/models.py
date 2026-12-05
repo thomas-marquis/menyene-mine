@@ -31,7 +31,6 @@ class DatabaseConfig(BaseModel):
 class AIConfig(BaseModel):
     """AI configuration."""
 
-    enabled: bool = False
     model: str = "mistral-medium"
     max_drafts: int = 1
     temperature: float = 0.7
@@ -49,7 +48,6 @@ class AIConfig(BaseModel):
 class JudgeConfig(BaseModel):
     """LLM Judge configuration."""
 
-    enabled: bool = True
     model: str | None = None  # Uses ai.model if None
     temperature: float = 0.3
     max_tokens: int = 500
@@ -109,11 +107,6 @@ class Settings(BaseModel):
         return self.database.url
 
     @property
-    def ai_enabled(self) -> bool:
-        """Get the AI enabled flag (backward compatibility)."""
-        return self.ai.enabled
-
-    @property
     def mistral_api_key(self) -> str | None:
         """Get the Mistral API key (backward compatibility)."""
         return self.ai.api_key
@@ -132,11 +125,6 @@ class Settings(BaseModel):
     def ai_temperature(self) -> float:
         """Get the AI temperature (backward compatibility)."""
         return self.ai.temperature
-
-    @property
-    def judge_enabled(self) -> bool:
-        """Get the judge enabled flag (backward compatibility)."""
-        return self.judge.enabled
 
     @property
     def judge_model(self) -> str | None:

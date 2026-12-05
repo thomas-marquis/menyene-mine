@@ -30,7 +30,7 @@ class Settings(SettingsModel):
 
         settings = get_settings()
         print(settings.app_name)
-        print(settings.ai.enabled)
+        print(settings.ai.model)
     """
 
     pass

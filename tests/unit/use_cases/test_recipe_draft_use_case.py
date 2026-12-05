@@ -1,27 +1,18 @@
 from datetime import datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from src.domain.entities.recipe import Recipe
 from src.domain.entities.recipe_draft import RecipeDraft, RecipeDraftStatus
 from src.infra.repositories.recipe_draft_repository import RecipeDraftRepositoryImpl
-from src.services.mock_recipe_generator import MockRecipeAIGenerator
-from src.services.recipe_generator import RecipeGenerator
 from src.use_cases.recipe_draft_use_cases import RecipeDraftUseCases
+from src.use_cases.recipe_generator import RecipeGenerator
 
 
-def get_mock_ai_generator() -> RecipeGenerator:
-    """Helper to get a mock AI generator for tests."""
-    return MockRecipeAIGenerator()
-
-
-def get_mock_llm_judge() -> AsyncMock:
-    """Helper to get a mock LLM judge for tests."""
-    mock_judge = AsyncMock()
-    mock_judge.validate_instruction.return_value = None
-    mock_judge.validate_recipe.return_value = None
-    return mock_judge
+def get_mock_generator() -> MagicMock:
+    """Helper to get a mock recipe generator for tests."""
+    return MagicMock(spec=RecipeGenerator)
 
 
 class TestRecipeDraftUseCases:
@@ -32,7 +23,7 @@ class TestRecipeDraftUseCases:
         # Given
         mock_draft_repo = AsyncMock(spec=RecipeDraftRepositoryImpl)
         mock_recipe_repo = AsyncMock()
-        mock_generator = AsyncMock()
+        mock_generator = get_mock_generator()
 
         mock_recipe = Recipe(
             title="Recipe 1",
@@ -44,7 +35,7 @@ class TestRecipeDraftUseCases:
             cook_time="20 minutes",
             difficulty="Medium",
         )
-        mock_generator.generate_recipe.return_value = mock_recipe
+        mock_generator.generate_recipe = AsyncMock(return_value=mock_recipe)
 
         mock_draft = RecipeDraft(
             id=1,
@@ -60,7 +51,6 @@ class TestRecipeDraftUseCases:
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
             recipe_generator=mock_generator,
-            judge=get_mock_llm_judge(),
         )
 
         # When
@@ -90,8 +80,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -113,8 +102,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -154,8 +142,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -185,8 +172,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -248,8 +234,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -274,8 +259,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -315,8 +299,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -339,8 +322,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -361,8 +343,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -383,8 +364,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When
@@ -405,8 +385,7 @@ class TestRecipeDraftUseCases:
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=mock_recipe_repo,
-            recipe_generator=get_mock_ai_generator(),
-            judge=get_mock_llm_judge(),
+            recipe_generator=get_mock_generator(),
         )
 
         # When

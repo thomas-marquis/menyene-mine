@@ -112,9 +112,9 @@ class TestConfigLoader:
         loader = ConfigLoader(config_path="config/local")
 
         # Try to get a setting
-        setting = loader.get_setting("ai.enabled", default=None)
-        # Should return None or a boolean
-        assert setting is None or isinstance(setting, bool)
+        setting = loader.get_setting("ai.model", default=None)
+        # Should return None or a string
+        assert setting is None or isinstance(setting, str)
 
     def test_load_env(self) -> None:
         """Test loading environment variables from .env file."""

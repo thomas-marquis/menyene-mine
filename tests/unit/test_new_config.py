@@ -43,12 +43,10 @@ class TestNewConfigSystem:
             assert settings.app_name == "menyene-mine"
             assert settings.debug is True
             assert settings.database_url == "sqlite+aiosqlite:///./menyene_mine.db"
-            assert settings.ai_enabled is True
             assert settings.ai_model == "mistral-small-latest"
             assert settings.ai_max_drafts == 1
             assert settings.ai_temperature == 0.7
             assert settings.mistral_api_key == "test_key_123"
-            assert settings.judge_enabled is True
             assert settings.judge_model == "test_judge"
             assert settings.judge_temperature == 0.1
             assert settings.judge_max_tokens == 5000
@@ -145,12 +143,10 @@ class TestNewConfigSystem:
         assert hasattr(settings, "debug")
         assert hasattr(settings, "cors_origins")
         assert hasattr(settings, "database_url")
-        assert hasattr(settings, "ai_enabled")
         assert hasattr(settings, "mistral_api_key")
         assert hasattr(settings, "ai_model")
         assert hasattr(settings, "ai_max_drafts")
         assert hasattr(settings, "ai_temperature")
-        assert hasattr(settings, "judge_enabled")
         assert hasattr(settings, "judge_model")
         assert hasattr(settings, "judge_temperature")
         assert hasattr(settings, "judge_max_tokens")
@@ -184,6 +180,6 @@ class TestNewConfigSystem:
 
             # Test environment should have in-memory database
             assert settings.database_url == "sqlite+aiosqlite:///:memory:"
-            assert settings.ai_enabled is False
+            assert settings.ai_model == "mistral-medium"
         finally:
             del os.environ["APP_ENV"]
