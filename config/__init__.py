@@ -1,10 +1,3 @@
-"""
-Configuration system for menyene-mine.
-
-This module provides utilities for loading configuration files,
-Jinja2 templates, and environment-specific settings.
-"""
-
 import os
 from pathlib import Path
 
