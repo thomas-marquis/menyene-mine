@@ -1,4 +1,7 @@
+from typing import Any
+
 from langchain.chat_models import BaseChatModel
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.constants import END, START
 from langgraph.graph.state import CompiledStateGraph, StateGraph
 
@@ -15,6 +18,7 @@ def build_graph(
     llm: BaseChatModel,
     meal_repository: MealRepositoryPort,
     recipe_repository: RecipeRepositoryPort,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
 ) -> Graph:
     prompt_loader = get_prompt_loader()
 
@@ -47,4 +51,4 @@ def build_graph(
         [generate_recipe.NAME, END],
     )
 
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)

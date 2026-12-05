@@ -48,22 +48,26 @@ class RecipeDraftUseCases:
         )
         return await self._draft_repository.create(draft)
 
-    async def run_generation(self, draft_id: int) -> None:
+    async def run_generation(self, draft_id: int, resume: bool = False) -> None:
         """Run the generation graph for a draft, streaming progress, and update the row.
 
         Per node update the progress callback fires (last_step + pg_notify in the
         same transaction). On success the draft becomes DRAFT with content; on
-        failure it becomes FAILED with error_message.
+        failure it becomes FAILED with error_message. When resume=True the graph
+        continues from its checkpoint (thread_id=draft-{id}).
         """
         draft = await self._draft_repository.get_by_id(draft_id)
         if draft is None:
             return
 
+        thread_id = f"draft-{draft_id}"
         final_state: dict[str, Any] = {}
         try:
             async for node_name, state in self._recipe_generator.astream_updates(
                 draft.user_instruction or "",
                 include_meal_context=draft.include_meal_context,
+                thread_id=thread_id,
+                resume=resume,
             ):
                 final_state = dict(state)
                 if self._progress_callback is not None:

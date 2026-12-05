@@ -1,6 +1,9 @@
 from collections.abc import AsyncIterator
+from typing import Any
 
 from langchain.chat_models import BaseChatModel
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.types import RunnableConfig  # type: ignore[attr-defined]
 
 from ...domain.entities.recipe import Recipe
 from ...domain.exceptions import DomainException, RecipeGenerationError
@@ -18,6 +21,7 @@ class RecipeGenerator:
         meal_repository: MealRepositoryPort,
         recipe_repository: RecipeRepositoryPort,
         max_attempts: int = 3,
+        checkpointer: BaseCheckpointSaver[Any] | None = None,
     ) -> None:
         self._max_attempts = max_attempts
         self._graph: Graph = build_graph(
@@ -25,6 +29,7 @@ class RecipeGenerator:
             llm=llm,
             meal_repository=meal_repository,
             recipe_repository=recipe_repository,
+            checkpointer=checkpointer,
         )
 
     async def generate_recipe(self, instruction: str, include_meal_context: bool = True) -> Recipe:
@@ -50,18 +55,34 @@ class RecipeGenerator:
         return self._to_domain_entity(generated)
 
     async def astream_updates(
-        self, instruction: str, include_meal_context: bool = True
+        self,
+        instruction: str | None,
+        include_meal_context: bool = True,
+        thread_id: str | None = None,
+        resume: bool = False,
     ) -> AsyncIterator[tuple[str, RecipeGenerationState]]:
-        """Stream graph node updates, yielding (node_name, state) per step."""
-        initial_state: RecipeGenerationState = {
-            "instruction": instruction,
-            "include_meal_context": include_meal_context,
-            "attempts": 0,
-            "max_attempts": self._max_attempts,
-        }
+        """Stream graph node updates, yielding (node_name, state) per step.
 
-        final_state: RecipeGenerationState = initial_state
-        async for _mode, chunk in self._graph.astream(initial_state, stream_mode="updates"):
+        When thread_id is set, the graph runs with that checkpoint thread.
+        When resume is True and thread_id is set, astream is called with None
+        to resume from the latest checkpoint instead of a fresh input.
+        """
+        config: RunnableConfig = {}
+        if thread_id is not None:
+            config = {"configurable": {"thread_id": thread_id}}
+
+        if resume and thread_id is not None:
+            input_state: RecipeGenerationState | None = None
+        else:
+            input_state = {
+                "instruction": instruction or "",
+                "include_meal_context": include_meal_context,
+                "attempts": 0,
+                "max_attempts": self._max_attempts,
+            }
+
+        final_state: RecipeGenerationState = input_state or {}
+        async for _mode, chunk in self._graph.astream(input_state, config=config, stream_mode="updates"):
             if isinstance(chunk, dict):
                 for node_name, state_update in chunk.items():
                     if isinstance(state_update, dict):

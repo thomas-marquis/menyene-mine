@@ -5,6 +5,7 @@ Centralizes the creation and injection of dependencies throughout the applicatio
 Uses FastAPI's Depends for automatic dependency injection.
 """
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
@@ -13,7 +14,7 @@ from typing import Annotated
 from fastapi import Depends
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_mistralai import ChatMistralAI
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from .config import get_settings
 from .domain.entities.recipe_draft import RecipeDraftStatus
@@ -21,9 +22,11 @@ from .domain.ports.grocery_repository import GroceryRepositoryPort
 from .domain.ports.meal_repository import MealRepositoryPort
 from .domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
 from .domain.ports.recipe_repository import RecipeRepositoryPort
+from .infra.checkpointer import init_checkpointer
 from .infra.db import AsyncSession, SessionFactory, SessionLocal, get_raw_pg_dsn, get_session
 from .infra.draft_event_bus import DraftEventBus
 from .infra.draft_event_bus import get_event_bus as _get_event_bus
+from .infra.models.recipe_draft import RecipeDraft as RecipeDraftModel
 from .infra.repositories.grocery_repository import GroceryRepositoryImpl
 from .infra.repositories.meal_repository import MealRepositoryImpl
 from .infra.repositories.recipe_draft_repository import RecipeDraftRepositoryImpl
@@ -98,6 +101,45 @@ def get_session_factory() -> SessionFactory:
 def get_event_bus() -> DraftEventBus:
     """Dependency for the draft event bus singleton."""
     return _get_event_bus(get_raw_pg_dsn())
+
+
+async def resume_generating_drafts(active_drafts: set[int]) -> list[asyncio.Task[None]]:
+    """On boot, find all status=generating drafts and re-schedule them.
+
+    Returns the created tasks so the lifespan can cancel them on shutdown.
+    """
+    async with SessionLocal() as session:
+        result = await session.execute(select(RecipeDraftModel).where(RecipeDraftModel.status == "generating"))
+        drafts = result.scalars().all()
+
+    tasks: list[asyncio.Task[None]] = []
+    for draft in drafts:
+        if draft.id in active_drafts:
+            continue
+        active_drafts.add(draft.id)
+        task = asyncio.create_task(_resume_draft(draft.id, active_drafts))
+        tasks.append(task)
+    return tasks
+
+
+async def _resume_draft(draft_id: int, active_drafts: set[int]) -> None:
+    """Resume a single draft from its checkpoint, emitting a resumed event."""
+    try:
+        async with SessionLocal() as session:
+            payload = json.dumps({"draft_id": draft_id, "type": "progress", "step": "resumed"})
+            await session.execute(text("SELECT pg_notify('draft_events', :payload)"), {"payload": payload})
+            await session.commit()
+        await run_generation_background_task(draft_id, resume=True)
+    except Exception:
+        async with SessionLocal() as session:
+            result = await session.execute(select(RecipeDraftModel).where(RecipeDraftModel.id == draft_id))
+            draft_model = result.scalar_one_or_none()
+            if draft_model is not None and draft_model.status == "generating":
+                draft_model.status = "failed"
+                draft_model.error_message = "Boot-time resume task failed"
+                await session.commit()
+    finally:
+        active_drafts.discard(draft_id)
 
 
 def get_recipe_repository(
@@ -269,7 +311,7 @@ def override_llm(
     _llm.set(impl)
 
 
-async def run_generation_background_task(draft_id: int) -> None:
+async def run_generation_background_task(draft_id: int, resume: bool = False) -> None:
     """Background task entry point: builds its own dependencies from SessionLocal
     and runs the generation graph for the given draft.
 
@@ -280,12 +322,14 @@ async def run_generation_background_task(draft_id: int) -> None:
         draft_repo = RecipeDraftRepositoryImpl(session, SessionLocal)
         recipe_repo = RecipeRepositoryImpl(session, SessionLocal)
         meal_repo = MealRepositoryImpl(session)
+        checkpointer = await init_checkpointer()
         generator = RecipeGenerator(
             judge_llm=get_judge_llm(),
             llm=get_llm(),
             meal_repository=meal_repo,
             recipe_repository=recipe_repo,
             max_attempts=3,
+            checkpointer=checkpointer,
         )
 
         async def progress_callback(did: int, step: str) -> None:
@@ -297,7 +341,7 @@ async def run_generation_background_task(draft_id: int) -> None:
             recipe_generator=generator,
             progress_callback=progress_callback,
         )
-        await use_cases.run_generation(draft_id)
+        await use_cases.run_generation(draft_id, resume=resume)
 
         final_draft = await draft_repo.get_by_id(draft_id)
         if final_draft is not None and final_draft.status in (RecipeDraftStatus.DRAFT, RecipeDraftStatus.FAILED):
@@ -311,3 +355,7 @@ async def run_generation_background_task(draft_id: int) -> None:
             )
             await session.execute(text("SELECT pg_notify('draft_events', :payload)"), {"payload": payload})
             await session.commit()
+            try:
+                await checkpointer.adelete_thread(f"draft-{draft_id}")
+            except Exception:
+                pass
