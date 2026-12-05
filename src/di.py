@@ -5,6 +5,7 @@ Centralizes the creation and injection of dependencies throughout the applicatio
 Uses FastAPI's Depends for automatic dependency injection.
 """
 
+from collections.abc import AsyncIterator
 from contextvars import ContextVar
 from typing import Annotated
 
@@ -110,10 +111,11 @@ def get_recipe_use_cases(
 
 def get_grocery_repository(
     session: Annotated[AsyncSession, Depends(get_session)],
+    session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
 ) -> GroceryRepositoryPort:
     """Dependency for GroceryRepository."""
     if _grocery_repository.get() is None:
-        _grocery_repository.set(GroceryRepositoryImpl(session))
+        _grocery_repository.set(GroceryRepositoryImpl(session, session_factory))
     return _grocery_repository.get()  # type: ignore
 
 
@@ -155,13 +157,35 @@ def get_recipe_draft_repository(
     return _recipe_draft_repository.get()  # type: ignore
 
 
+async def get_stats_repositories(
+    session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
+) -> AsyncIterator[tuple[RecipeRepositoryPort, RecipeDraftRepositoryPort, GroceryRepositoryPort]]:
+    """One pooled session per repository, so the stats queries can run concurrently.
+
+    A single AsyncSession cannot run concurrent operations on one asyncpg
+    connection, so each repository gets its own short-lived session here.
+    """
+    async with (
+        session_factory() as recipe_session,
+        session_factory() as draft_session,
+        session_factory() as grocery_session,
+    ):
+        yield (
+            RecipeRepositoryImpl(recipe_session, session_factory),
+            RecipeDraftRepositoryImpl(draft_session, session_factory),
+            GroceryRepositoryImpl(grocery_session, session_factory),
+        )
+
+
 def get_stats_use_cases(
-    recipe_repository: Annotated[RecipeRepositoryPort, Depends(get_recipe_repository)],
-    draft_repository: Annotated[RecipeDraftRepositoryPort, Depends(get_recipe_draft_repository)],
-    grocery_repository: Annotated[GroceryRepositoryPort, Depends(get_grocery_repository)],
+    repositories: Annotated[
+        tuple[RecipeRepositoryPort, RecipeDraftRepositoryPort, GroceryRepositoryPort],
+        Depends(get_stats_repositories),
+    ],
 ) -> StatsUseCases:
     """Dependency for StatsUseCases."""
     if _stats_use_cases.get() is None:
+        recipe_repository, draft_repository, grocery_repository = repositories
         _stats_use_cases.set(
             StatsUseCases(
                 recipe_repository=recipe_repository,

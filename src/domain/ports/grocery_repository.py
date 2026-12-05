@@ -40,3 +40,8 @@ class GroceryRepositoryPort(ABC):
     async def count_by_completed(self, is_completed: bool) -> int:
         """Count grocery items by completion status."""
         ...
+
+    @abstractmethod
+    async def get_counts(self) -> tuple[int, int]:
+        """Get (total, completed) counts, running both queries concurrently on separate sessions."""
+        ...

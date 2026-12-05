@@ -1,16 +1,20 @@
+import asyncio
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...domain.entities.grocery_item import GroceryItem as GroceryItemEntity
 from ...domain.ports.grocery_repository import GroceryRepositoryPort
+from ..db import SessionFactory
 from ..models.grocery_item import GroceryItem as GroceryItemModel
 
 
 class GroceryRepositoryImpl(GroceryRepositoryPort):
     """SQLAlchemy implementation of GroceryItem repository."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, session_factory: SessionFactory) -> None:
         self._session = session
+        self._session_factory = session_factory
 
     async def create(self, grocery_item: GroceryItemEntity) -> GroceryItemEntity:
         """Create a new grocery item in the database."""
@@ -101,12 +105,34 @@ class GroceryRepositoryImpl(GroceryRepositoryPort):
 
     async def count_all(self) -> int:
         """Count all grocery items."""
-        result = await self._session.execute(select(GroceryItemModel))
-        return len(result.scalars().all())
+        return await self._count_all(self._session)
 
     async def count_by_completed(self, is_completed: bool) -> int:
         """Count grocery items by completion status."""
-        result = await self._session.execute(
-            select(GroceryItemModel).where(GroceryItemModel.is_completed == is_completed)
-        )
+        return await self._count_by_completed(self._session, is_completed)
+
+    async def get_counts(self) -> tuple[int, int]:
+        """Get (total, completed) counts, concurrently, each query on its own pooled session.
+
+        A single AsyncSession cannot run concurrent operations on one asyncpg
+        connection, so each count gets a short-lived session from the factory.
+        """
+
+        async def total() -> int:
+            async with self._session_factory() as session:
+                return await self._count_all(session)
+
+        async def completed() -> int:
+            async with self._session_factory() as session:
+                return await self._count_by_completed(session, True)
+
+        grocery_total, grocery_completed = await asyncio.gather(total(), completed())
+        return grocery_total, grocery_completed
+
+    async def _count_all(self, session: AsyncSession) -> int:
+        result = await session.execute(select(GroceryItemModel))
+        return len(result.scalars().all())
+
+    async def _count_by_completed(self, session: AsyncSession, is_completed: bool) -> int:
+        result = await session.execute(select(GroceryItemModel).where(GroceryItemModel.is_completed == is_completed))
         return len(result.scalars().all())
