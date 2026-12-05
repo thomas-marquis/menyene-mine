@@ -43,3 +43,8 @@ class RecipeDraftRepositoryPort(ABC):
     async def get_status_counts(self) -> DraftStats:
         """Get counts for all draft statuses."""
         ...
+
+    @abstractmethod
+    async def update_last_step_and_notify(self, draft_id: int, last_step: str) -> None:
+        """Update last_step and fire pg_notify in the same transaction."""
+        ...

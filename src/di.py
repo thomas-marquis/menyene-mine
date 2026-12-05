@@ -5,6 +5,7 @@ Centralizes the creation and injection of dependencies throughout the applicatio
 Uses FastAPI's Depends for automatic dependency injection.
 """
 
+import json
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
 from typing import Annotated
@@ -12,13 +13,17 @@ from typing import Annotated
 from fastapi import Depends
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_mistralai import ChatMistralAI
+from sqlalchemy import text
 
 from .config import get_settings
+from .domain.entities.recipe_draft import RecipeDraftStatus
 from .domain.ports.grocery_repository import GroceryRepositoryPort
 from .domain.ports.meal_repository import MealRepositoryPort
 from .domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
 from .domain.ports.recipe_repository import RecipeRepositoryPort
-from .infra.db import AsyncSession, SessionFactory, SessionLocal, get_session
+from .infra.db import AsyncSession, SessionFactory, SessionLocal, get_raw_pg_dsn, get_session
+from .infra.draft_event_bus import DraftEventBus
+from .infra.draft_event_bus import get_event_bus as _get_event_bus
 from .infra.repositories.grocery_repository import GroceryRepositoryImpl
 from .infra.repositories.meal_repository import MealRepositoryImpl
 from .infra.repositories.recipe_draft_repository import RecipeDraftRepositoryImpl
@@ -88,6 +93,11 @@ def get_judge_llm() -> BaseChatModel:
 def get_session_factory() -> SessionFactory:
     """Dependency for the session factory, used to fan out concurrent read queries."""
     return SessionLocal
+
+
+def get_event_bus() -> DraftEventBus:
+    """Dependency for the draft event bus singleton."""
+    return _get_event_bus(get_raw_pg_dsn())
 
 
 def get_recipe_repository(
@@ -277,9 +287,27 @@ async def run_generation_background_task(draft_id: int) -> None:
             recipe_repository=recipe_repo,
             max_attempts=3,
         )
+
+        async def progress_callback(did: int, step: str) -> None:
+            await draft_repo.update_last_step_and_notify(did, step)
+
         use_cases = RecipeDraftUseCases(
             draft_repository=draft_repo,
             recipe_repository=recipe_repo,
             recipe_generator=generator,
+            progress_callback=progress_callback,
         )
         await use_cases.run_generation(draft_id)
+
+        final_draft = await draft_repo.get_by_id(draft_id)
+        if final_draft is not None and final_draft.status in (RecipeDraftStatus.DRAFT, RecipeDraftStatus.FAILED):
+            event_type = "done" if final_draft.status == RecipeDraftStatus.DRAFT else "failed"
+            payload = json.dumps(
+                {
+                    "draft_id": draft_id,
+                    "type": event_type,
+                    "status": final_draft.status.value,
+                }
+            )
+            await session.execute(text("SELECT pg_notify('draft_events', :payload)"), {"payload": payload})
+            await session.commit()

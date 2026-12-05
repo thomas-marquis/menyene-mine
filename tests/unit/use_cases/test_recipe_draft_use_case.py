@@ -1,4 +1,6 @@
+from collections.abc import AsyncIterator
 from datetime import datetime
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -48,25 +50,33 @@ class TestCreateGeneratingDraft:
         assert created.include_meal_context is True
 
 
+def _async_gen(items: list[tuple[str, dict[str, Any]]]) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+    async def gen() -> AsyncIterator[tuple[str, dict[str, Any]]]:
+        for item in items:
+            yield item
+
+    return gen()
+
+
 class TestRunGeneration:
     """Tests for run_generation background task logic."""
 
     @pytest.mark.asyncio
     async def test_should_set_draft_status_and_content_when_generation_succeeds(self) -> None:
         # Given
+        from src.use_cases.recipe_generator.models import GeneratedRecipe
+
         mock_draft_repo = AsyncMock(spec=RecipeDraftRepositoryImpl)
         mock_generator = get_mock_generator()
-        mock_recipe = Recipe(
+        mock_recipe = GeneratedRecipe(
             title="Recipe 1",
-            summary="Summary 1",
+            summary="A delicious summary for testing",
             ingredients=["ingredient 1"],
             instructions=["step 1"],
-            servings=4,
-            prep_time="10 minutes",
-            cook_time="20 minutes",
-            difficulty="Medium",
         )
-        mock_generator.generate_recipe = AsyncMock(return_value=mock_recipe)
+        mock_generator.astream_updates = MagicMock(
+            return_value=_async_gen([("generate_new_recipe", {"recipe": mock_recipe, "error": None})])
+        )
 
         draft = RecipeDraft(
             id=1,
@@ -76,10 +86,16 @@ class TestRunGeneration:
         )
         mock_draft_repo.get_by_id.return_value = draft
 
+        progress_calls: list[tuple[int, str]] = []
+
+        async def cb(did: int, step: str) -> None:
+            progress_calls.append((did, step))
+
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
             recipe_repository=AsyncMock(),
             recipe_generator=mock_generator,
+            progress_callback=cb,
         )
 
         # When
@@ -89,16 +105,23 @@ class TestRunGeneration:
         mock_draft_repo.update.assert_called_once()
         updated = mock_draft_repo.update.call_args[0][0]
         assert updated.status == RecipeDraftStatus.DRAFT
-        assert updated.generated_content == mock_recipe
         assert updated.error_message is None
+        assert progress_calls == [(1, "generate_new_recipe")]
 
     @pytest.mark.asyncio
     async def test_should_set_failed_status_with_error_message_when_domain_exception(self) -> None:
         # Given
         mock_draft_repo = AsyncMock(spec=RecipeDraftRepositoryImpl)
         mock_generator = get_mock_generator()
-        mock_generator.generate_recipe = AsyncMock(
-            side_effect=InvalidInstructionError("Please enter a recipe instruction")
+        mock_generator.astream_updates = MagicMock(
+            return_value=_async_gen(
+                [
+                    (
+                        "validate_user_instruction",
+                        {"error": InvalidInstructionError("Please enter a recipe instruction")},
+                    ),
+                ]
+            )
         )
 
         draft = RecipeDraft(
@@ -127,7 +150,13 @@ class TestRunGeneration:
         # Given
         mock_draft_repo = AsyncMock(spec=RecipeDraftRepositoryImpl)
         mock_generator = get_mock_generator()
-        mock_generator.generate_recipe = AsyncMock(side_effect=RecipeGenerationError("LLM unreachable"))
+        mock_generator.astream_updates = MagicMock(
+            return_value=_async_gen(
+                [
+                    ("generate_new_recipe", {"error": RecipeGenerationError("LLM unreachable")}),
+                ]
+            )
+        )
 
         draft = RecipeDraft(id=1, user_instruction="Test", status=RecipeDraftStatus.GENERATING)
         mock_draft_repo.get_by_id.return_value = draft

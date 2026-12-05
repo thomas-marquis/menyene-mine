@@ -1,7 +1,8 @@
 import asyncio
+import json
 from typing import cast
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...domain.entities.recipe import Recipe
@@ -127,6 +128,17 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
             generating_count=generating_count,
             failed_count=failed_count,
         )
+
+    async def update_last_step_and_notify(self, draft_id: int, last_step: str) -> None:
+        """Update last_step and fire pg_notify on draft_events in the same transaction."""
+        result = await self._session.execute(select(RecipeDraftModel).where(RecipeDraftModel.id == draft_id))
+        draft_model = result.scalar_one_or_none()
+        if draft_model is None:
+            return
+        draft_model.last_step = last_step
+        payload = json.dumps({"draft_id": draft_id, "type": "progress", "step": last_step})
+        await self._session.execute(text("SELECT pg_notify('draft_events', :payload)"), {"payload": payload})
+        await self._session.commit()
 
     async def _count_by_status(self, session: AsyncSession, status: RecipeDraftStatus | None) -> int:
         query = select(func.count(RecipeDraftModel.id))

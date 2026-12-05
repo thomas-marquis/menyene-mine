@@ -25,3 +25,13 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 async def close_db() -> None:
     await engine.dispose()
+
+
+def get_raw_pg_dsn() -> str:
+    """Derive a raw asyncpg DSN from the SQLAlchemy database URL.
+
+    Converts ``postgresql+asyncpg://user:pass@host:port/db`` to
+    ``postgresql://user:pass@host:port/db`` for use with asyncpg.connect().
+    """
+    url = settings.database_url
+    return url.replace("postgresql+asyncpg://", "postgresql://")

@@ -2,11 +2,15 @@
 API routes for recipe drafts.
 """
 
+import asyncio
+import json
+from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from starlette.responses import StreamingResponse
 
-from ...di import get_recipe_draft_use_cases, get_recipe_use_cases, run_generation_background_task
+from ...di import get_event_bus, get_recipe_draft_use_cases, get_recipe_use_cases, run_generation_background_task
 from ...domain.entities.recipe_draft import RecipeDraft, RecipeDraftStatus
 from ...use_cases.recipe_draft_use_cases import RecipeDraftUseCases
 from ...use_cases.recipe_use_cases import RecipeUseCases
@@ -23,6 +27,9 @@ router = APIRouter(prefix="/recipe-drafts", tags=["recipe-drafts"])
 
 RecipeDraftUseCasesDep = Annotated[RecipeDraftUseCases, Depends(get_recipe_draft_use_cases)]
 RecipeUseCasesDep = Annotated[RecipeUseCases, Depends(get_recipe_use_cases)]
+
+_PING_INTERVAL_SECONDS = 15
+_TERMINAL_EVENTS = {"done", "failed"}
 
 
 def _draft_entity_to_response(draft: Any) -> RecipeDraftResponse:
@@ -285,3 +292,60 @@ async def delete_draft_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Recipe draft with id {draft_id} not found",
         )
+
+
+def _sse_format(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+async def _sse_event_stream(draft_id: int, use_cases: RecipeDraftUseCases) -> AsyncIterator[str]:
+    """SSE stream: state replay on connect, then live events from the bus, 15s ping."""
+    bus = get_event_bus()
+
+    draft = await use_cases.get_draft(draft_id)
+    if draft is None:
+        yield _sse_format("error", {"detail": f"Recipe draft {draft_id} not found"})
+        return
+
+    yield _sse_format("state", _draft_entity_to_response(draft).model_dump(mode="json"))
+
+    if draft.status not in (RecipeDraftStatus.GENERATING,):
+        yield _sse_format(draft.status.value, {"id": draft.id, "status": draft.status.value})
+        return
+
+    queue = await bus.subscribe(draft_id)
+    try:
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), timeout=_PING_INTERVAL_SECONDS)
+                event_type = event.get("type", "progress")
+                yield _sse_format(event_type, event)
+                if event_type in _TERMINAL_EVENTS:
+                    return
+            except TimeoutError:
+                yield ": ping\n\n"
+    finally:
+        await bus.unsubscribe(draft_id, queue)
+
+
+@router.get(
+    "/{draft_id}/events",
+    summary="Stream draft progress events over SSE",
+    description="Server-sent events: state replay on connect, then progress/done/failed, 15s ping",
+)
+async def stream_draft_events_endpoint(
+    draft_id: int,
+    use_cases: RecipeDraftUseCasesDep,
+) -> StreamingResponse:
+    """Stream SSE progress events for a draft."""
+    draft = await use_cases.get_draft(draft_id)
+    if draft is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Recipe draft with id {draft_id} not found",
+        )
+    return StreamingResponse(
+        _sse_event_stream(draft_id, use_cases),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
