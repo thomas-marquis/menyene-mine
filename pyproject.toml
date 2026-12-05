@@ -11,6 +11,7 @@ dependencies = [
     "sqlalchemy[asyncio]",
     "alembic",
     "aiosqlite",
+    "asyncpg",
     "langchain>=0.3.0",
     "langgraph>=0.2.0",
     "mistralai>=1.0.0",

@@ -6,7 +6,7 @@ A python project scaffolded with [TriStack](https://tristack.space).
 
 - **Framework:** fastapi
 - **ORM / DB layer:** sqlalchemy
-- **Database:** sqlite
+- **Database:** postgresql via `docker compose up` (SQLite remains the local default when `DATABASE_URL` is unset)
 - **Migrations:** alembic
 - **Package manager:** uv
 
@@ -27,6 +27,12 @@ uv run alembic upgrade head
 # 3. Start the dev server
 
 uv run uvicorn src.main:app --reload
+```
+
+Or run the whole stack (Postgres + app) with Docker:
+
+```bash
+docker compose up --build
 ```
 
 ## API Docs
