@@ -12,15 +12,18 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "split_recipe_components"
-down_revision: str | None = "rename_user_prompt_to_instruction"
+down_revision: str | None = "rename_prompt_to_instruction"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    json_default = sa.text("'[]'::json") if bind.dialect.name == "postgresql" else "[]"
+
     # Add new structured fields to recipes table
-    op.add_column("recipes", sa.Column("ingredients", sa.JSON(), nullable=False, server_default="[]"))
-    op.add_column("recipes", sa.Column("instructions", sa.JSON(), nullable=False, server_default="[]"))
+    op.add_column("recipes", sa.Column("ingredients", sa.JSON(), nullable=False, server_default=json_default))
+    op.add_column("recipes", sa.Column("instructions", sa.JSON(), nullable=False, server_default=json_default))
     op.add_column("recipes", sa.Column("servings", sa.Integer(), nullable=False, server_default="4"))
     op.add_column("recipes", sa.Column("prep_time", sa.String(length=100), nullable=False, server_default="0 minutes"))
     op.add_column("recipes", sa.Column("cook_time", sa.String(length=100), nullable=False, server_default="0 minutes"))
