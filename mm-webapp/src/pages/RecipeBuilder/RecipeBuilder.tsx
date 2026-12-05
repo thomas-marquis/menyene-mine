@@ -1,72 +1,72 @@
-import { useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Button } from '../../components/common/Button/Button';
-import { RecipeDraftCard } from '../../components/recipe/RecipeDraftCard/RecipeDraftCard';
-import { recipeDraftService } from '../../services/recipeDraftService';
-import type { RecipeDraft } from '../../types/recipe_draft.types';
-import { Container, Row, Col, Form, Alert, Spinner, Card, ListGroup } from 'react-bootstrap';
+import { useState, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button } from '../../components/common/Button/Button'
+import { RecipeDraftCard } from '../../components/recipe/RecipeDraftCard/RecipeDraftCard'
+import { recipeDraftService } from '../../services/recipeDraftService'
+import type { RecipeDraft } from '../../types/recipe_draft.types'
+import { Container, Row, Col, Form, Alert, Spinner, Card, ListGroup } from 'react-bootstrap'
 
 export const RecipeBuilderPage = () => {
-  const navigate = useNavigate();
-  const [instruction, setInstruction] = useState('');
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [drafts, setDrafts] = useState<RecipeDraft[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const navigate = useNavigate()
+  const [instruction, setInstruction] = useState('')
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [drafts, setDrafts] = useState<RecipeDraft[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   const handleInstructionChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInstruction(e.target.value);
-    setError(null);
-  };
+    setInstruction(e.target.value)
+    setError(null)
+  }
 
   const handleGenerate = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      
+    async (e: React.SubmitEvent) => {
+      e.preventDefault()
+
       if (!instruction.trim()) {
-        setError('Please enter an instruction to generate a recipe');
-        return;
+        setError('Please enter an instruction to generate a recipe')
+        return
       }
 
       try {
-        setIsGenerating(true);
-        setError(null);
-        setSuccessMessage(null);
-        setDrafts([]);
+        setIsGenerating(true)
+        setError(null)
+        setSuccessMessage(null)
+        setDrafts([])
 
         const newDraft = await recipeDraftService.generateDraft({
           instruction: instruction.trim(),
           max_drafts: 1,
-        });
+        })
 
-        navigate(`/recipes/drafts/${newDraft.id}`);
+        navigate(`/recipes/drafts/${newDraft.id}`)
       } catch (err: any) {
         if (err.response) {
-          setError(err.response.data?.detail || 'Failed to generate recipes. Please try again.');
+          setError(err.response.data?.detail || 'Failed to generate recipes. Please try again.')
         } else if (err.request) {
-          setError('Network error. Please check your connection.');
+          setError('Network error. Please check your connection.')
         } else {
-          setError('Failed to generate recipes. Please try again.');
+          setError('Failed to generate recipes. Please try again.')
         }
-        console.error('Error generating drafts:', err);
+        console.error('Error generating drafts:', err)
       } finally {
-        setIsGenerating(false);
+        setIsGenerating(false)
       }
     },
-    [instruction]
-  );
+    [instruction],
+  )
 
   const handleViewAllDrafts = () => {
-    navigate('/recipes/drafts');
-  };
+    navigate('/recipes/drafts')
+  }
 
   const handleViewDraft = (draftId: number) => {
-    navigate(`/recipes/drafts/${draftId}`);
-  };
+    navigate(`/recipes/drafts/${draftId}`)
+  }
 
   const handleGoBack = () => {
-    navigate('/');
-  };
+    navigate('/')
+  }
 
   const examplePrompts = [
     'Create a quick and easy pasta recipe for weeknight dinner',
@@ -77,116 +77,134 @@ export const RecipeBuilderPage = () => {
     'Create a gluten-free breakfast recipe',
     'Make a low-carb dinner recipe',
     'Generate a recipe for a summer barbecue',
-  ];
+  ]
 
   const handleUseExample = (example: string) => {
-    setInstruction(example);
-    setError(null);
-  };
+    setInstruction(example)
+    setError(null)
+  }
 
   // Show loading state if we're waiting for the first generation
   if (isGenerating && drafts.length === 0 && !error && !successMessage) {
     return (
-      <Container className="py-4">
-        <div className="d-flex align-items-center mb-4">
-          <Button onClick={handleGoBack} variant="outline" size="md" disabled={true} className="me-3">
-            <i className="bi bi-arrow-left me-2"></i>
+      <Container className='py-4'>
+        <div className='d-flex align-items-center mb-4'>
+          <Button
+            onClick={handleGoBack}
+            variant='outline'
+            size='md'
+            disabled={true}
+            className='me-3'
+          >
+            <i className='bi bi-arrow-left me-2'></i>
             Back to Recipes
           </Button>
-          
+
           <div>
-            <h1 className="mb-1 d-flex align-items-center gap-2" style={{ fontSize: '2rem', fontWeight: 700, color: '#2c3e50' }}>
-              <i className="bi bi-robot"></i>
+            <h1
+              className='mb-1 d-flex align-items-center gap-2'
+              style={{ fontSize: '2rem', fontWeight: 700, color: '#2c3e50' }}
+            >
+              <i className='bi bi-robot'></i>
               AI Recipe Builder
             </h1>
-            <p className="text-muted mb-0">
+            <p className='text-muted mb-0'>
               Describe what you want to cook, and our AI will generate recipe ideas for you!
             </p>
           </div>
         </div>
-        
-        <div className="py-5 text-center">
-          <Spinner animation="border" variant="primary" role="status" className="mb-3">
-            <span className="visually-hidden">Generating...</span>
+
+        <div className='py-5 text-center'>
+          <Spinner animation='border' variant='primary' role='status' className='mb-3'>
+            <span className='visually-hidden'>Generating...</span>
           </Spinner>
           <p>Generating your recipes...</p>
         </div>
       </Container>
-    );
+    )
   }
 
   return (
-    <Container className="py-4">
-      <div className="d-flex align-items-center mb-4">
-        <Button onClick={handleGoBack} variant="outline" size="md" disabled={isGenerating} className="me-3">
-          <i className="bi bi-arrow-left me-2"></i>
+    <Container className='py-4'>
+      <div className='d-flex align-items-center mb-4'>
+        <Button
+          onClick={handleGoBack}
+          variant='outline'
+          size='md'
+          disabled={isGenerating}
+          className='me-3'
+        >
+          <i className='bi bi-arrow-left me-2'></i>
           Back to Recipes
         </Button>
-        
+
         <div>
-          <h1 className="mb-1 d-flex align-items-center gap-2" style={{ fontSize: '2rem', fontWeight: 700, color: '#2c3e50' }}>
-            <i className="bi bi-robot"></i>
+          <h1
+            className='mb-1 d-flex align-items-center gap-2'
+            style={{ fontSize: '2rem', fontWeight: 700, color: '#2c3e50' }}
+          >
+            <i className='bi bi-robot'></i>
             AI Recipe Builder
           </h1>
-          <p className="text-muted mb-0">
+          <p className='text-muted mb-0'>
             Describe what you want to cook, and our AI will generate recipe ideas for you!
           </p>
         </div>
       </div>
 
       {successMessage && (
-        <Alert variant="success" className="mb-4">
+        <Alert variant='success' className='mb-4'>
           {successMessage}
         </Alert>
       )}
 
       {error && (
-        <Alert variant="danger" className="mb-4">
+        <Alert variant='danger' className='mb-4'>
           <strong>Error:</strong> {error}
         </Alert>
       )}
 
-      <Card className="mb-4">
+      <Card className='mb-4'>
         <Card.Body>
           <Form onSubmit={handleGenerate}>
-            <Form.Group className="mb-3">
-              <Form.Label htmlFor="instruction" className="fw-semibold">
+            <Form.Group className='mb-3'>
+              <Form.Label htmlFor='instruction' className='fw-semibold'>
                 Describe your recipe idea:
               </Form.Label>
               <Form.Control
-                as="textarea"
-                id="instruction"
+                as='textarea'
+                id='instruction'
                 rows={4}
                 value={instruction}
                 onChange={handleInstructionChange}
-                placeholder="e.g., Create a quick vegetarian pasta dish with tomatoes and basil..."
+                placeholder='e.g., Create a quick vegetarian pasta dish with tomatoes and basil...'
                 disabled={isGenerating}
               />
-              <Form.Text className="text-muted">
+              <Form.Text className='text-muted'>
                 Be as specific as you like! The AI will generate recipes based on your description.
               </Form.Text>
             </Form.Group>
 
-            <div className="d-flex flex-wrap gap-2">
+            <div className='d-flex flex-wrap gap-2'>
               <Button
-                type="submit"
-                variant="primary"
-                size="lg"
+                type='submit'
+                variant='primary'
+                size='lg'
                 disabled={isGenerating || !instruction.trim()}
                 loading={isGenerating}
               >
-                <i className="bi bi-magic me-2"></i>
+                <i className='bi bi-magic me-2'></i>
                 {isGenerating ? 'Generating...' : 'Generate Recipe'}
               </Button>
 
               <Button
-                type="button"
-                variant="outline"
-                size="lg"
+                type='button'
+                variant='outline'
+                size='lg'
                 onClick={handleViewAllDrafts}
                 disabled={isGenerating}
               >
-                <i className="bi bi-folder me-2"></i>
+                <i className='bi bi-folder me-2'></i>
                 View All Drafts
               </Button>
             </div>
@@ -194,24 +212,27 @@ export const RecipeBuilderPage = () => {
         </Card.Body>
       </Card>
 
-      <Card className="mb-4">
+      <Card className='mb-4'>
         <Card.Body>
-          <h3 className="mb-3 d-flex align-items-center gap-2" style={{ fontSize: '1.25rem', fontWeight: 600, color: '#2c3e50' }}>
-            <i className="bi bi-lightbulb"></i>
+          <h3
+            className='mb-3 d-flex align-items-center gap-2'
+            style={{ fontSize: '1.25rem', fontWeight: 600, color: '#2c3e50' }}
+          >
+            <i className='bi bi-lightbulb'></i>
             Need inspiration? Try these examples:
           </h3>
-          <ListGroup variant="flush">
+          <ListGroup variant='flush'>
             {examplePrompts.map((example, index) => (
               <ListGroup.Item
                 key={index}
-                className="border-0 px-0 py-2"
+                className='border-0 px-0 py-2'
                 style={{ backgroundColor: 'transparent', cursor: 'pointer' }}
                 onClick={() => handleUseExample(example)}
                 disabled={isGenerating}
                 action
               >
-                <div className="d-flex align-items-center gap-2 text-primary">
-                  <i className="bi bi-arrow-right-circle"></i>
+                <div className='d-flex align-items-center gap-2 text-primary'>
+                  <i className='bi bi-arrow-right-circle'></i>
                   <span>{example}</span>
                 </div>
               </ListGroup.Item>
@@ -221,37 +242,34 @@ export const RecipeBuilderPage = () => {
       </Card>
 
       {drafts.length > 0 && (
-        <div className="mt-4">
-          <h2 className="mb-3 d-flex align-items-center gap-2" style={{ fontSize: '1.5rem', fontWeight: 600, color: '#2c3e50' }}>
-            <i className="bi bi-file-earmark-text"></i>
+        <div className='mt-4'>
+          <h2
+            className='mb-3 d-flex align-items-center gap-2'
+            style={{ fontSize: '1.5rem', fontWeight: 600, color: '#2c3e50' }}
+          >
+            <i className='bi bi-file-earmark-text'></i>
             Generated Recipe Drafts
           </h2>
-          <p className="text-muted mb-4">
+          <p className='text-muted mb-4'>
             Review the drafts below. Click on any draft to view details and validate or reject it.
           </p>
 
-          <Row xs={1} md={2} lg={3} className="g-4 mb-4">
+          <Row xs={1} md={2} lg={3} className='g-4 mb-4'>
             {drafts.map((draft) => (
               <Col key={draft.id}>
-                <RecipeDraftCard
-                  draft={draft}
-                  onView={() => handleViewDraft(draft.id)}
-                />
+                <RecipeDraftCard draft={draft} onView={() => handleViewDraft(draft.id)} />
               </Col>
             ))}
           </Row>
 
-          <div className="text-center">
-            <Button
-              variant="secondary"
-              onClick={handleViewAllDrafts}
-            >
-              <i className="bi bi-folder-open me-2"></i>
+          <div className='text-center'>
+            <Button variant='secondary' onClick={handleViewAllDrafts}>
+              <i className='bi bi-folder-open me-2'></i>
               View All Drafts
             </Button>
           </div>
         </div>
       )}
     </Container>
-  );
-};
+  )
+}
