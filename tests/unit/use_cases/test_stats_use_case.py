@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.domain.entities.search_result import SearchResult
-from src.domain.entities.stats import AppStats, DraftStats, GroceryStats, RecipeStats
+from src.domain.entities.stats import AppStats, DraftStats, GroceryCounts, GroceryStats, RecipeStats
 from src.infra.repositories.grocery_repository import GroceryRepositoryImpl
 from src.infra.repositories.recipe_draft_repository import RecipeDraftRepositoryImpl
 from src.infra.repositories.recipe_repository import RecipeRepositoryImpl
@@ -25,7 +25,7 @@ class TestStatsUseCases:
             validated_count=0,
             rejected_count=0,
         )
-        mock_grocery_repo.get_counts.return_value = (0, 0)
+        mock_grocery_repo.get_counts.return_value = GroceryCounts(0, 0)
 
         use_cases = StatsUseCases(
             recipe_repository=mock_recipe_repo,
@@ -61,7 +61,7 @@ class TestStatsUseCases:
             validated_count=5,
             rejected_count=2,
         )
-        mock_grocery_repo.get_counts.return_value = (20, 7)
+        mock_grocery_repo.get_counts.return_value = GroceryCounts(20, 7)
 
         use_cases = StatsUseCases(
             recipe_repository=mock_recipe_repo,
@@ -101,7 +101,7 @@ class TestStatsUseCases:
             validated_count=1,
             rejected_count=0,
         )
-        mock_grocery_repo.get_counts.return_value = (10, 3)
+        mock_grocery_repo.get_counts.return_value = GroceryCounts(10, 3)
 
         use_cases = StatsUseCases(
             recipe_repository=mock_recipe_repo,
@@ -131,7 +131,7 @@ class TestStatsUseCases:
             validated_count=0,
             rejected_count=0,
         )
-        mock_grocery_repo.get_counts.return_value = (0, 0)
+        mock_grocery_repo.get_counts.return_value = GroceryCounts(0, 0)
 
         use_cases = StatsUseCases(
             recipe_repository=mock_recipe_repo,
@@ -161,7 +161,7 @@ class TestStatsUseCases:
             validated_count=75,
             rejected_count=25,
         )
-        mock_grocery_repo.get_counts.return_value = (300, 50)
+        mock_grocery_repo.get_counts.return_value = GroceryCounts(300, 50)
 
         use_cases = StatsUseCases(
             recipe_repository=mock_recipe_repo,
@@ -194,7 +194,7 @@ class TestStatsUseCases:
             validated_count=8,
             rejected_count=2,
         )
-        mock_grocery_repo.get_counts.return_value = (0, 0)
+        mock_grocery_repo.get_counts.return_value = GroceryCounts(0, 0)
 
         use_cases = StatsUseCases(
             recipe_repository=mock_recipe_repo,
@@ -225,7 +225,7 @@ class TestStatsUseCases:
             validated_count=0,
             rejected_count=0,
         )
-        mock_grocery_repo.get_counts.return_value = (10, 10)
+        mock_grocery_repo.get_counts.return_value = GroceryCounts(10, 10)
 
         use_cases = StatsUseCases(
             recipe_repository=mock_recipe_repo,

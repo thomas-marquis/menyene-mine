@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 
 from ..entities.grocery_item import GroceryItem
+from ..entities.stats import GroceryCounts
 
 
 class GroceryRepositoryPort(ABC):
@@ -42,6 +43,6 @@ class GroceryRepositoryPort(ABC):
         ...
 
     @abstractmethod
-    async def get_counts(self) -> tuple[int, int]:
-        """Get (total, completed) counts, running both queries concurrently on separate sessions."""
+    async def get_counts(self) -> GroceryCounts:
+        """Get total and completed grocery item counts."""
         ...

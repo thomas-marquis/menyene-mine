@@ -19,7 +19,7 @@ class RecipeRepositoryPort(ABC):
 
     @abstractmethod
     async def get_by_ids(self, recipe_ids: list[int]) -> list[Recipe]:
-        """Get recipes by their IDs, running the lookups concurrently on separate sessions."""
+        """Get recipes by their IDs."""
         ...
 
     @abstractmethod

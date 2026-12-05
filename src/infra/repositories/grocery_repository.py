@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...domain.entities.grocery_item import GroceryItem as GroceryItemEntity
+from ...domain.entities.stats import GroceryCounts
 from ...domain.ports.grocery_repository import GroceryRepositoryPort
 from ..db import SessionFactory
 from ..models.grocery_item import GroceryItem as GroceryItemModel
@@ -111,7 +112,7 @@ class GroceryRepositoryImpl(GroceryRepositoryPort):
         """Count grocery items by completion status."""
         return await self._count_by_completed(self._session, is_completed)
 
-    async def get_counts(self) -> tuple[int, int]:
+    async def get_counts(self) -> GroceryCounts:
         """Get (total, completed) counts, concurrently, each query on its own pooled session.
 
         A single AsyncSession cannot run concurrent operations on one asyncpg
@@ -127,7 +128,7 @@ class GroceryRepositoryImpl(GroceryRepositoryPort):
                 return await self._count_by_completed(session, True)
 
         grocery_total, grocery_completed = await asyncio.gather(total(), completed())
-        return grocery_total, grocery_completed
+        return GroceryCounts(total=grocery_total, completed=grocery_completed)
 
     async def _count_all(self, session: AsyncSession) -> int:
         result = await session.execute(select(GroceryItemModel))
