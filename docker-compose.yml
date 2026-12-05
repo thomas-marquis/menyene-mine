@@ -15,15 +15,15 @@ services:
     ports:
       - "5432:5432"
 
-  app:
-    build: .
-    ports:
-      - "8000:8000"
-    environment:
-      DATABASE_URL: postgresql+asyncpg://menyene_mine:menyene_mine@db:5432/menyene_mine
-    depends_on:
-      db:
-        condition: service_healthy
+  # app:
+  #   build: .
+  #   ports:
+  #     - "8000:8000"
+  #   environment:
+  #     DATABASE_URL: postgresql+asyncpg://menyene_mine:menyene_mine@db:5432/menyene_mine
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
 
 volumes:
   pgdata:
