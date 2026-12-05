@@ -15,7 +15,7 @@ export const DraftListPage = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [stats, setStats] = useState<RecipeDraftStats | null>(null)
-  const [activeTab, setActiveTab] = useState<'all' | 'draft' | 'validated' | 'rejected'>('all')
+  const [activeTab, setActiveTab] = useState<'all' | 'draft' | 'validated' | 'rejected' | 'generating' | 'failed'>('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
@@ -86,7 +86,7 @@ export const DraftListPage = () => {
     }
   }
 
-  const getTabCount = (tab: 'all' | 'draft' | 'validated' | 'rejected') => {
+  const getTabCount = (tab: 'all' | 'draft' | 'validated' | 'rejected' | 'generating' | 'failed') => {
     if (!stats) return 0
     switch (tab) {
       case 'all':
@@ -97,6 +97,10 @@ export const DraftListPage = () => {
         return stats.validated
       case 'rejected':
         return stats.rejected
+      case 'generating':
+        return stats.generating
+      case 'failed':
+        return stats.failed
       default:
         return 0
     }
@@ -270,6 +274,31 @@ export const DraftListPage = () => {
             </Badge>
           </Nav.Link>
         </Nav.Item>
+        <Nav.Item>
+          <Nav.Link
+            active={activeTab === 'generating'}
+            onClick={() => setActiveTab('generating')}
+            className='d-flex align-items-center gap-2'
+          >
+            <Spinner animation='border' size='sm' variant='info' className='me-1' />
+            Generating{' '}
+            <Badge bg='info' className='ms-1'>
+              {getTabCount('generating')}
+            </Badge>
+          </Nav.Link>
+        </Nav.Item>
+        <Nav.Item>
+          <Nav.Link
+            active={activeTab === 'failed'}
+            onClick={() => setActiveTab('failed')}
+            className='d-flex align-items-center gap-2'
+          >
+            Failed{' '}
+            <Badge bg='danger' className='ms-1'>
+              {getTabCount('failed')}
+            </Badge>
+          </Nav.Link>
+        </Nav.Item>
       </Nav>
 
       {paginatedDrafts.length > 0 ? (
@@ -278,12 +307,20 @@ export const DraftListPage = () => {
             {paginatedDrafts.map((draft) => (
               <Col key={draft.id}>
                 <div className='position-relative h-100'>
+                  {draft.status === 'generating' && (
+                    <div className='position-absolute top-0 start-0 p-2' style={{ zIndex: 10 }}>
+                      <Spinner animation='border' size='sm' variant='info' />
+                      {draft.last_step && (
+                        <span className='ms-2 small text-muted'>{draft.last_step}</span>
+                      )}
+                    </div>
+                  )}
                   <RecipeDraftCard
                     draft={draft}
                     onView={() => handleViewDraft(draft.id)}
                     showStatusBadge
                   />
-                  {draft.status === 'draft' && (
+                  {(draft.status === 'draft' || draft.status === 'generating') && (
                     <div className='position-absolute top-0 end-0 p-2'>
                       <Button
                         variant='danger'

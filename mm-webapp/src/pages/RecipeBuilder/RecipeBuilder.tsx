@@ -34,14 +34,12 @@ export const RecipeBuilderPage = () => {
         setSuccessMessage(null);
         setDrafts([]);
 
-        const newDrafts = await recipeDraftService.generateDrafts({
+        const newDraft = await recipeDraftService.generateDraft({
           instruction: instruction.trim(),
           max_drafts: 1,
         });
 
-        setDrafts(newDrafts);
-        setSuccessMessage('Recipe draft generated successfully!');
-        setInstruction('');
+        navigate(`/recipes/drafts/${newDraft.id}`);
       } catch (err: any) {
         if (err.response) {
           setError(err.response.data?.detail || 'Failed to generate recipes. Please try again.');

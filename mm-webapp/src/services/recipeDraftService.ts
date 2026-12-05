@@ -11,10 +11,10 @@ const RECIPE_DRAFTS_BASE_URL = '/api/v1/recipe-drafts';
 
 export const recipeDraftService = {
   /**
-   * Generate recipe drafts from a user prompt
+   * Start generating a recipe draft. Returns the generating draft immediately (201).
    */
-  async generateDrafts(request: GenerateDraftRequest): Promise<RecipeDraft[]> {
-    const response = await api.post<RecipeDraft[]>(`${RECIPE_DRAFTS_BASE_URL}/generate`, request);
+  async generateDraft(request: GenerateDraftRequest): Promise<RecipeDraft> {
+    const response = await api.post<RecipeDraft>(`${RECIPE_DRAFTS_BASE_URL}/generate`, request);
     return response.data;
   },
 
@@ -75,5 +75,12 @@ export const recipeDraftService = {
   async getDraftStats(): Promise<RecipeDraftStats> {
     const response = await api.get<RecipeDraftStats>(`${RECIPE_DRAFTS_BASE_URL}/stats`);
     return response.data;
+  },
+
+  /**
+   * Get the SSE URL for draft progress events
+   */
+  getDraftEventsUrl(id: number): string {
+    return `${RECIPE_DRAFTS_BASE_URL}/${id}/events`;
   },
 };

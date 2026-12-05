@@ -1,12 +1,12 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/common/Button/Button'
 import { Modal } from '../../components/common/Modal/Modal'
 import { RecipeContent } from '../../components/recipe/RecipeContent'
 import { recipeDraftService } from '../../services/recipeDraftService'
 import { recipeService } from '../../services/recipeService'
-import type { RecipeDraft } from '../../types/recipe_draft.types'
-import { Container, Row, Col, Alert, Spinner, Card, Badge } from 'react-bootstrap'
+import type { RecipeDraft, DraftProgressEvent } from '../../types/recipe_draft.types'
+import { Container, Row, Col, Alert, Spinner, Card, Badge, ListGroup } from 'react-bootstrap'
 import { useAppDispatch } from '../../store'
 import { decrementPendingDraftCount, incrementRecipeCount } from '../../store/stats/slice'
 
@@ -23,6 +23,8 @@ export const DraftDetailPage = () => {
   const [isRejecting, setIsRejecting] = useState(false)
   const [showConfirmValidate, setShowConfirmValidate] = useState(false)
   const [showConfirmReject, setShowConfirmReject] = useState(false)
+  const [progressSteps, setProgressSteps] = useState<string[]>([])
+  const eventSourceRef = useRef<EventSource | null>(null)
 
   const fetchDraft = useCallback(async () => {
     if (!id) return
@@ -55,8 +57,45 @@ export const DraftDetailPage = () => {
   useEffect(() => {
     if (id && isNaN(parseInt(id, 10))) {
       navigate('/404')
+      return
     }
-  }, [id, navigate])
+    if (!id || isNaN(parseInt(id, 10))) return
+
+    const draftId = parseInt(id, 10)
+    const es = new EventSource(recipeDraftService.getDraftEventsUrl(draftId))
+    eventSourceRef.current = es
+
+    es.addEventListener('state', (e) => {
+      const data = JSON.parse((e as MessageEvent).data) as RecipeDraft
+      setDraft(data)
+      setLoading(false)
+    })
+
+    es.addEventListener('progress', (e) => {
+      const event = JSON.parse((e as MessageEvent).data) as DraftProgressEvent
+      if (event.step) {
+        setProgressSteps((prev) => [...prev, event.step!])
+      }
+    })
+
+    const handleTerminal = (e: Event) => {
+      JSON.parse((e as MessageEvent).data) as DraftProgressEvent
+      fetchDraft()
+      es.close()
+    }
+    es.addEventListener('done', handleTerminal)
+    es.addEventListener('failed', handleTerminal)
+
+    es.onerror = () => {
+      es.close()
+      fetchDraft()
+    }
+
+    return () => {
+      es.close()
+      eventSourceRef.current = null
+    }
+  }, [id, navigate, fetchDraft])
 
   const handleGoBack = () => {
     navigate('/recipes/drafts')
@@ -167,6 +206,10 @@ export const DraftDetailPage = () => {
         return 'success'
       case 'rejected':
         return 'danger'
+      case 'generating':
+        return 'info'
+      case 'failed':
+        return 'danger'
       default:
         return 'warning'
     }
@@ -179,8 +222,20 @@ export const DraftDetailPage = () => {
         return 'Validated'
       case 'rejected':
         return 'Rejected'
+      case 'generating':
+        return 'Generating...'
+      case 'failed':
+        return 'Failed'
       default:
         return 'Draft'
+    }
+  }
+
+  const handleTryAgain = () => {
+    if (draft?.user_instruction) {
+      navigate(`/recipes/builder?instruction=${encodeURIComponent(draft.user_instruction)}`)
+    } else {
+      navigate('/recipes/builder')
     }
   }
 
@@ -387,7 +442,46 @@ export const DraftDetailPage = () => {
         </Card.Body>
       </Card>
 
-      {renderRecipeContent()}
+      {/* Progress timeline while generating */}
+      {draft.status === 'generating' && (
+        <Card className='mb-4'>
+          <Card.Header className='bg-white border-0'>
+            <h3 className='mb-0 d-flex align-items-center gap-2' style={{ fontSize: '1.25rem', fontWeight: 600, color: '#2c3e50' }}>
+              <Spinner animation='border' size='sm' variant='info' />
+              Generating...
+            </h3>
+          </Card.Header>
+          <Card.Body>
+            {draft.last_step && (
+              <p className='text-muted mb-2'>Current step: {draft.last_step}</p>
+            )}
+            {progressSteps.length > 0 && (
+              <ListGroup variant='flush'>
+                {progressSteps.map((step, idx) => (
+                  <ListGroup.Item key={idx} className='border-0 px-0 py-1 d-flex align-items-center gap-2'>
+                    <i className='bi bi-check-circle-fill text-info'></i>
+                    <span>{step}</span>
+                  </ListGroup.Item>
+                ))}
+              </ListGroup>
+            )}
+          </Card.Body>
+        </Card>
+      )}
+
+      {/* Failed state */}
+      {draft.status === 'failed' && (
+        <Alert variant='danger' className='mb-4'>
+          <h4 className='alert-heading'>Generation failed</h4>
+          <p>{draft.error_message || 'An unknown error occurred during generation.'}</p>
+          <Button onClick={handleTryAgain} variant='outline-danger' size='md'>
+            <i className='bi bi-arrow-clockwise me-2'></i>
+            Try Again
+          </Button>
+        </Alert>
+      )}
+
+      {draft.status !== 'generating' && draft.status !== 'failed' && renderRecipeContent()}
 
       {/* Confirmation Modals */}
       {showConfirmValidate && (
