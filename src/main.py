@@ -11,6 +11,7 @@ from .controllers.rest.middlewares import add_middleware
 from .controllers.rest.recipe_draft_routes import router as recipe_drafts_router
 from .controllers.rest.recipe_routes import router as recipes_router
 from .controllers.rest.stats_routes import router as stats_router
+from .di import get_event_bus
 from .infra.db import close_db
 
 settings = get_settings()
@@ -18,7 +19,10 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    bus = get_event_bus()
+    await bus.start()
     yield
+    await bus.stop()
     await close_db()
 
 

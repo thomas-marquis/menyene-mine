@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+
 from langchain.chat_models import BaseChatModel
 
 from ...domain.entities.recipe import Recipe
@@ -46,6 +48,25 @@ class RecipeGenerator:
             raise RecipeGenerationError("No recipe was generated") from None
 
         return self._to_domain_entity(generated)
+
+    async def astream_updates(
+        self, instruction: str, include_meal_context: bool = True
+    ) -> AsyncIterator[tuple[str, RecipeGenerationState]]:
+        """Stream graph node updates, yielding (node_name, state) per step."""
+        initial_state: RecipeGenerationState = {
+            "instruction": instruction,
+            "include_meal_context": include_meal_context,
+            "attempts": 0,
+            "max_attempts": self._max_attempts,
+        }
+
+        final_state: RecipeGenerationState = initial_state
+        async for _mode, chunk in self._graph.astream(initial_state, stream_mode="updates"):
+            if isinstance(chunk, dict):
+                for node_name, state_update in chunk.items():
+                    if isinstance(state_update, dict):
+                        final_state = {**final_state, **state_update}
+                    yield node_name, final_state
 
     def _to_domain_entity(self, generated: GeneratedRecipe) -> Recipe:
         return Recipe(
