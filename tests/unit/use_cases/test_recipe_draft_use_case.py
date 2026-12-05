@@ -380,7 +380,7 @@ class TestRecipeDraftUseCases:
         mock_draft_repo = AsyncMock(spec=RecipeDraftRepositoryImpl)
         mock_recipe_repo = AsyncMock()
 
-        mock_draft_repo.count_by_status.side_effect = [10, 5, 3, 2]
+        mock_draft_repo.count_by_status.side_effect = [10, 5, 3, 2, 1, 0]
 
         use_cases = RecipeDraftUseCases(
             draft_repository=mock_draft_repo,
@@ -396,3 +396,5 @@ class TestRecipeDraftUseCases:
         assert stats["draft"] == 5
         assert stats["validated"] == 3
         assert stats["rejected"] == 2
+        assert stats["generating"] == 1
+        assert stats["failed"] == 0

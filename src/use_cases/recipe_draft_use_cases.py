@@ -163,10 +163,14 @@ class RecipeDraftUseCases:
         draft_count = await self.count_drafts(RecipeDraftStatus.DRAFT)
         validated_count = await self.count_drafts(RecipeDraftStatus.VALIDATED)
         rejected_count = await self.count_drafts(RecipeDraftStatus.REJECTED)
+        generating_count = await self.count_drafts(RecipeDraftStatus.GENERATING)
+        failed_count = await self.count_drafts(RecipeDraftStatus.FAILED)
 
         return {
             "total": total,
             "draft": draft_count,
             "validated": validated_count,
             "rejected": rejected_count,
+            "generating": generating_count,
+            "failed": failed_count,
         }

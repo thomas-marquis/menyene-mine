@@ -24,6 +24,8 @@ class TestStatsUseCases:
             draft_count=0,
             validated_count=0,
             rejected_count=0,
+            generating_count=0,
+            failed_count=0,
         )
         mock_grocery_repo.get_counts.return_value = GroceryCounts(0, 0)
 
@@ -60,6 +62,8 @@ class TestStatsUseCases:
             draft_count=8,
             validated_count=5,
             rejected_count=2,
+            generating_count=0,
+            failed_count=0,
         )
         mock_grocery_repo.get_counts.return_value = GroceryCounts(20, 7)
 
@@ -100,6 +104,8 @@ class TestStatsUseCases:
             draft_count=2,
             validated_count=1,
             rejected_count=0,
+            generating_count=0,
+            failed_count=0,
         )
         mock_grocery_repo.get_counts.return_value = GroceryCounts(10, 3)
 
@@ -130,6 +136,8 @@ class TestStatsUseCases:
             draft_count=0,
             validated_count=0,
             rejected_count=0,
+            generating_count=0,
+            failed_count=0,
         )
         mock_grocery_repo.get_counts.return_value = GroceryCounts(0, 0)
 
@@ -160,6 +168,8 @@ class TestStatsUseCases:
             draft_count=100,
             validated_count=75,
             rejected_count=25,
+            generating_count=0,
+            failed_count=0,
         )
         mock_grocery_repo.get_counts.return_value = GroceryCounts(300, 50)
 
@@ -193,6 +203,8 @@ class TestStatsUseCases:
             draft_count=0,
             validated_count=8,
             rejected_count=2,
+            generating_count=0,
+            failed_count=0,
         )
         mock_grocery_repo.get_counts.return_value = GroceryCounts(0, 0)
 
@@ -224,6 +236,8 @@ class TestStatsUseCases:
             draft_count=0,
             validated_count=0,
             rejected_count=0,
+            generating_count=0,
+            failed_count=0,
         )
         mock_grocery_repo.get_counts.return_value = GroceryCounts(10, 10)
 

@@ -36,6 +36,8 @@ def _draft_entity_to_response(draft: Any) -> RecipeDraftResponse:
             created_at=draft.created_at,
             updated_at=draft.updated_at,
             recipe_id=draft.recipe_id,
+            error_message=draft.error_message,
+            last_step=draft.last_step,
         )
     # This should not happen in normal operation, but we need to satisfy mypy
     raise ValueError(f"Expected RecipeDraft, got {type(draft)}")
@@ -77,7 +79,9 @@ async def list_drafts_endpoint(
     use_cases: RecipeDraftUseCasesDep,
     skip: int = Query(0, ge=0, description="Number of items to skip"),
     limit: int = Query(100, ge=1, le=1000, description="Maximum number of items to return"),
-    status_filter: str | None = Query(None, description="Filter by status: draft, validated, rejected"),
+    status_filter: str | None = Query(
+        None, description="Filter by status: draft, validated, rejected, generating, failed"
+    ),
 ) -> RecipeDraftListResponse:
     """List all recipe drafts with optional filtering."""
     try:
@@ -89,7 +93,10 @@ async def list_drafts_endpoint(
             except ValueError as e:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=(f"Invalid status: {status_filter}. Must be one of: draft, validated, rejected"),
+                    detail=(
+                        f"Invalid status: {status_filter}. "
+                        "Must be one of: draft, validated, rejected, generating, failed"
+                    ),
                 ) from e
 
         drafts = await use_cases.list_drafts(skip=skip, limit=limit, status=status_enum)
@@ -127,6 +134,8 @@ async def get_draft_stats_endpoint(
             draft=stats["draft"],
             validated=stats["validated"],
             rejected=stats["rejected"],
+            generating=stats["generating"],
+            failed=stats["failed"],
         )
     except Exception as e:
         raise HTTPException(

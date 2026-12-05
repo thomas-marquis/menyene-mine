@@ -29,6 +29,8 @@ class RecipeDraftStatus(StrEnum):
     DRAFT = "draft"
     VALIDATED = "validated"
     REJECTED = "rejected"
+    GENERATING = "generating"
+    FAILED = "failed"
 
 
 @dataclass
@@ -42,6 +44,9 @@ class RecipeDraft:
     created_at: datetime | None = None
     updated_at: datetime | None = None
     recipe_id: int | None = None  # Reference to the actual recipe if validated
+    error_message: str | None = None
+    last_step: str | None = None
+    include_meal_context: bool = True
 
     def get_content_dict(self) -> RecipeDraftContent:
         """

@@ -30,19 +30,14 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
             generated_content=content or {},
             status=status_value,
             recipe_id=draft.recipe_id,
+            error_message=draft.error_message,
+            last_step=draft.last_step,
+            include_meal_context=draft.include_meal_context,
         )
         self._session.add(draft_model)
         await self._session.commit()
         await self._session.refresh(draft_model)
-        return RecipeDraftEntity(
-            id=draft_model.id,
-            user_instruction=draft_model.user_instruction,
-            generated_content=cast(RecipeDraftContent, draft_model.generated_content),
-            status=RecipeDraftStatus(draft_model.status),
-            created_at=draft_model.created_at,
-            updated_at=draft_model.updated_at,
-            recipe_id=draft_model.recipe_id,
-        )
+        return self._to_entity(draft_model)
 
     async def get_by_id(self, draft_id: int) -> RecipeDraftEntity | None:
         """Get a recipe draft by its ID."""
@@ -50,15 +45,7 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
         draft_model = result.scalar_one_or_none()
         if draft_model is None:
             return None
-        return RecipeDraftEntity(
-            id=draft_model.id,
-            user_instruction=draft_model.user_instruction,
-            generated_content=cast(RecipeDraftContent, draft_model.generated_content),
-            status=RecipeDraftStatus(draft_model.status),
-            created_at=draft_model.created_at,
-            updated_at=draft_model.updated_at,
-            recipe_id=draft_model.recipe_id,
-        )
+        return self._to_entity(draft_model)
 
     async def update(self, draft: RecipeDraftEntity) -> RecipeDraftEntity | None:
         """Update an existing recipe draft."""
@@ -75,18 +62,13 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
             draft_model.status = ModelRecipeDraftStatus(draft.status.value)
         if draft.recipe_id is not None:
             draft_model.recipe_id = draft.recipe_id
+        draft_model.error_message = draft.error_message
+        draft_model.last_step = draft.last_step
+        draft_model.include_meal_context = draft.include_meal_context
 
         await self._session.commit()
         await self._session.refresh(draft_model)
-        return RecipeDraftEntity(
-            id=draft_model.id,
-            user_instruction=draft_model.user_instruction,
-            generated_content=cast(RecipeDraftContent, draft_model.generated_content),
-            status=RecipeDraftStatus(draft_model.status),
-            created_at=draft_model.created_at,
-            updated_at=draft_model.updated_at,
-            recipe_id=draft_model.recipe_id,
-        )
+        return self._to_entity(draft_model)
 
     async def delete(self, draft_id: int) -> bool:
         """Delete a recipe draft by its ID."""
@@ -112,18 +94,7 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
 
         result = await self._session.execute(query)
         drafts = result.scalars().all()
-        return [
-            RecipeDraftEntity(
-                id=r.id,
-                user_instruction=r.user_instruction,
-                generated_content=cast(RecipeDraftContent, r.generated_content),
-                status=RecipeDraftStatus(r.status),
-                created_at=r.created_at,
-                updated_at=r.updated_at,
-                recipe_id=r.recipe_id,
-            )
-            for r in drafts
-        ]
+        return [self._to_entity(r) for r in drafts]
 
     async def count_by_status(self, status: RecipeDraftStatus | None = None) -> int:
         """Count recipe drafts by status."""
@@ -140,17 +111,21 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
             async with self._session_factory() as session:
                 return await self._count_by_status(session, status)
 
-        draft_count, validated_count, rejected_count = await asyncio.gather(
+        draft_count, validated_count, rejected_count, generating_count, failed_count = await asyncio.gather(
             count(RecipeDraftStatus.DRAFT),
             count(RecipeDraftStatus.VALIDATED),
             count(RecipeDraftStatus.REJECTED),
+            count(RecipeDraftStatus.GENERATING),
+            count(RecipeDraftStatus.FAILED),
         )
-        total = draft_count + validated_count + rejected_count
+        total = draft_count + validated_count + rejected_count + generating_count + failed_count
         return DraftStats(
             total_count=total,
             draft_count=draft_count,
             validated_count=validated_count,
             rejected_count=rejected_count,
+            generating_count=generating_count,
+            failed_count=failed_count,
         )
 
     async def _count_by_status(self, session: AsyncSession, status: RecipeDraftStatus | None) -> int:
@@ -161,6 +136,20 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
 
         result = await session.execute(query)
         return result.scalar_one() or 0
+
+    def _to_entity(self, model: RecipeDraftModel) -> RecipeDraftEntity:
+        return RecipeDraftEntity(
+            id=model.id,
+            user_instruction=model.user_instruction,
+            generated_content=cast(RecipeDraftContent, model.generated_content),
+            status=RecipeDraftStatus(model.status),
+            created_at=model.created_at,
+            updated_at=model.updated_at,
+            recipe_id=model.recipe_id,
+            error_message=model.error_message,
+            last_step=model.last_step,
+            include_meal_context=model.include_meal_context,
+        )
 
     def _to_dict_content(self, content: Recipe | RecipeDraftContent | None) -> RecipeDraftContent:
         """
