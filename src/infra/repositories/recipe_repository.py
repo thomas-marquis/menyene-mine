@@ -1,17 +1,21 @@
+import asyncio
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...domain.entities.recipe import Recipe as Recipe
 from ...domain.entities.search_result import SearchResult
 from ...domain.ports.recipe_repository import RecipeRepositoryPort
+from ..db import SessionFactory
 from ..models.recipe import Recipe as RecipeModel
 
 
 class RecipeRepositoryImpl(RecipeRepositoryPort):
     """SQLAlchemy implementation of Recipe repository."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, session_factory: SessionFactory) -> None:
         self._session = session
+        self._session_factory = session_factory
 
     async def create(self, recipe: Recipe) -> Recipe:
         """Create a new recipe in the database."""
@@ -44,7 +48,24 @@ class RecipeRepositoryImpl(RecipeRepositoryPort):
 
     async def get_by_id(self, recipe_id: int) -> Recipe | None:
         """Get a recipe by its ID."""
-        result = await self._session.execute(select(RecipeModel).where(RecipeModel.id == recipe_id))
+        return await self._get_by_id(self._session, recipe_id)
+
+    async def get_by_ids(self, recipe_ids: list[int]) -> list[Recipe]:
+        """Get recipes by their IDs, concurrently, each lookup on its own pooled session.
+
+        A single AsyncSession cannot run concurrent operations on one asyncpg
+        connection, so each lookup gets a short-lived session from the factory.
+        """
+
+        async def lookup(recipe_id: int) -> Recipe | None:
+            async with self._session_factory() as session:
+                return await self._get_by_id(session, recipe_id)
+
+        results = await asyncio.gather(*(lookup(recipe_id) for recipe_id in recipe_ids))
+        return [recipe for recipe in results if recipe is not None]
+
+    async def _get_by_id(self, session: AsyncSession, recipe_id: int) -> Recipe | None:
+        result = await session.execute(select(RecipeModel).where(RecipeModel.id == recipe_id))
         recipe_model = result.scalar_one_or_none()
         if recipe_model is None:
             return None

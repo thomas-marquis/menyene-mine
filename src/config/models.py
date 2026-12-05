@@ -25,7 +25,15 @@ class AppConfig(BaseModel):
 class DatabaseConfig(BaseModel):
     """Database configuration."""
 
-    url: str = "sqlite+aiosqlite:///./menyene_mine.db"
+    url: str
+
+    @field_validator("url")
+    @classmethod
+    def validate_url_resolved(cls, v: str) -> str:
+        """Reject unresolved env placeholders so a missing DATABASE_URL fails fast."""
+        if v.startswith("$"):
+            raise ValueError("DATABASE_URL is not set (unresolved placeholder)")
+        return v
 
 
 class AIConfig(BaseModel):
@@ -82,7 +90,7 @@ class Settings(BaseModel):
     """
 
     app: AppConfig = Field(default_factory=AppConfig)
-    database: DatabaseConfig = Field(default_factory=DatabaseConfig)
+    database: DatabaseConfig
     ai: AIConfig = Field(default_factory=AIConfig)
     judge: JudgeConfig = Field(default_factory=JudgeConfig)
 

@@ -31,7 +31,7 @@ The system uses a `.env` file in the `config/` directory. Copy `.env.example` to
 APP_NAME=menyene-mine
 DEBUG=False
 CORS_ORIGINS=http://localhost:3000,http://localhost:5173
-DATABASE_URL=sqlite+aiosqlite:///./menyene_mine.db
+DATABASE_URL=postgresql+asyncpg://menyene_mine:menyene_mine@localhost:5432/menyene_mine
 
 # Environment
 ENVIRONMENT=local

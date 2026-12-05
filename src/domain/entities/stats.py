@@ -1,4 +1,12 @@
 from dataclasses import dataclass
+from typing import NamedTuple
+
+
+class GroceryCounts(NamedTuple):
+    """Grocery item counts by completion."""
+
+    total: int
+    completed: int
 
 
 @dataclass

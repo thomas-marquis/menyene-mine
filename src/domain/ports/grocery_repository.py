@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 
 from ..entities.grocery_item import GroceryItem
+from ..entities.stats import GroceryCounts
 
 
 class GroceryRepositoryPort(ABC):
@@ -39,4 +40,9 @@ class GroceryRepositoryPort(ABC):
     @abstractmethod
     async def count_by_completed(self, is_completed: bool) -> int:
         """Count grocery items by completion status."""
+        ...
+
+    @abstractmethod
+    async def get_counts(self) -> GroceryCounts:
+        """Get total and completed grocery item counts."""
         ...

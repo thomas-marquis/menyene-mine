@@ -107,7 +107,7 @@ class TestGetPreviousRecipes:
         meal = Meal(id=1, date=date.today(), moment=MealMoment.LUNCH, recipe_id=5)
         meal_repository.get_meals_for_date_range.return_value = [meal]
         recipe = Recipe(id=5, title="Soup")
-        recipe_repository.get_by_id.return_value = recipe
+        recipe_repository.get_by_ids.return_value = [recipe]
         node = GetPreviousRecipes(meal_repository=meal_repository, recipe_repository=recipe_repository)
 
         # When
@@ -115,13 +115,14 @@ class TestGetPreviousRecipes:
 
         # Then
         assert result["recent_meals"] == [recipe]
-        recipe_repository.get_by_id.assert_called_once_with(5)
+        recipe_repository.get_by_ids.assert_called_once_with([5])
 
     @pytest.mark.asyncio
     async def test_should_return_empty_list_when_no_recent_meals(
         self, meal_repository: AsyncMock, recipe_repository: AsyncMock
     ) -> None:
         # Given
+        recipe_repository.get_by_ids.return_value = []
         node = GetPreviousRecipes(meal_repository=meal_repository, recipe_repository=recipe_repository)
 
         # When
@@ -129,7 +130,7 @@ class TestGetPreviousRecipes:
 
         # Then
         assert result["recent_meals"] == []
-        recipe_repository.get_by_id.assert_not_called()
+        recipe_repository.get_by_ids.assert_called_once_with([])
 
 
 class TestGenerateNewRecipe:

@@ -18,6 +18,11 @@ class RecipeRepositoryPort(ABC):
         ...
 
     @abstractmethod
+    async def get_by_ids(self, recipe_ids: list[int]) -> list[Recipe]:
+        """Get recipes by their IDs."""
+        ...
+
+    @abstractmethod
     async def update(self, recipe: Recipe) -> Recipe | None:
         """Update an existing recipe."""
         ...

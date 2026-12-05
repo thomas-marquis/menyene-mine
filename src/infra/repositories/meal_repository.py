@@ -9,12 +9,6 @@ from ..models.meal import Meal as MealModel
 
 
 class MealRepositoryImpl(MealRepositoryPort):
-    """
-    SQLAlchemy implementation of MealRepositoryPort.
-
-    Provides database operations for Meal entities.
-    """
-
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
