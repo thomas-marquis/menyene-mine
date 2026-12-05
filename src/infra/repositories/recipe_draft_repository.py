@@ -1,3 +1,4 @@
+import asyncio
 from typing import cast
 
 from sqlalchemy import func, select
@@ -8,6 +9,7 @@ from ...domain.entities.recipe_draft import RecipeDraft as RecipeDraftEntity
 from ...domain.entities.recipe_draft import RecipeDraftContent, RecipeDraftStatus
 from ...domain.entities.stats import DraftStats
 from ...domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
+from ..db import SessionFactory
 from ..models.recipe_draft import RecipeDraft as RecipeDraftModel
 from ..models.recipe_draft import RecipeDraftStatus as ModelRecipeDraftStatus
 
@@ -15,8 +17,9 @@ from ..models.recipe_draft import RecipeDraftStatus as ModelRecipeDraftStatus
 class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
     """SQLAlchemy implementation of RecipeDraft repository."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, session_factory: SessionFactory) -> None:
         self._session = session
+        self._session_factory = session_factory
 
     async def create(self, draft: RecipeDraftEntity) -> RecipeDraftEntity:
         """Create a new recipe draft in the database."""
@@ -124,20 +127,24 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
 
     async def count_by_status(self, status: RecipeDraftStatus | None = None) -> int:
         """Count recipe drafts by status."""
-        query = select(func.count(RecipeDraftModel.id))
-
-        if status is not None:
-            query = query.where(RecipeDraftModel.status == ModelRecipeDraftStatus(status.value))
-
-        result = await self._session.execute(query)
-        return result.scalar_one() or 0
+        return await self._count_by_status(self._session, status)
 
     async def get_status_counts(self) -> DraftStats:
-        """Get counts for all draft statuses."""
-        # Sequential: all queries share one session and asyncpg forbids concurrent use.
-        draft_count = await self.count_by_status(RecipeDraftStatus.DRAFT)
-        validated_count = await self.count_by_status(RecipeDraftStatus.VALIDATED)
-        rejected_count = await self.count_by_status(RecipeDraftStatus.REJECTED)
+        """Get counts for all draft statuses, concurrently, each count on its own pooled session.
+
+        A single AsyncSession cannot run concurrent operations on one asyncpg
+        connection, so each count gets a short-lived session from the factory.
+        """
+
+        async def count(status: RecipeDraftStatus) -> int:
+            async with self._session_factory() as session:
+                return await self._count_by_status(session, status)
+
+        draft_count, validated_count, rejected_count = await asyncio.gather(
+            count(RecipeDraftStatus.DRAFT),
+            count(RecipeDraftStatus.VALIDATED),
+            count(RecipeDraftStatus.REJECTED),
+        )
         total = draft_count + validated_count + rejected_count
         return DraftStats(
             total_count=total,
@@ -145,6 +152,15 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
             validated_count=validated_count,
             rejected_count=rejected_count,
         )
+
+    async def _count_by_status(self, session: AsyncSession, status: RecipeDraftStatus | None) -> int:
+        query = select(func.count(RecipeDraftModel.id))
+
+        if status is not None:
+            query = query.where(RecipeDraftModel.status == ModelRecipeDraftStatus(status.value))
+
+        result = await session.execute(query)
+        return result.scalar_one() or 0
 
     def _to_dict_content(self, content: Recipe | RecipeDraftContent | None) -> RecipeDraftContent:
         """

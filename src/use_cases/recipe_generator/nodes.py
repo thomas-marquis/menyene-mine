@@ -37,11 +37,11 @@ class GetPreviousRecipes:
         start_date = end_date - timedelta(days=self._nb_days)
         meals = await self._meal_repository.get_meals_for_date_range(start_date, end_date, unique_recipes=True)
 
-        # Sequential: all lookups share one request-scoped session (asyncpg forbids concurrent use).
-        recipes = [await self._recipe_repository.get_by_id(meal.recipe_id) for meal in meals if meal.recipe_id]
+        recipe_ids = [meal.recipe_id for meal in meals if meal.recipe_id]
+        recipes = await self._recipe_repository.get_by_ids(recipe_ids)
 
         return {
-            "recent_meals": [r for r in recipes if r],
+            "recent_meals": recipes,
         }
 
 

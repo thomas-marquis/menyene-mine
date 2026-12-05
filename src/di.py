@@ -17,7 +17,7 @@ from .domain.ports.grocery_repository import GroceryRepositoryPort
 from .domain.ports.meal_repository import MealRepositoryPort
 from .domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
 from .domain.ports.recipe_repository import RecipeRepositoryPort
-from .infra.db import AsyncSession, get_session
+from .infra.db import AsyncSession, SessionFactory, SessionLocal, get_session
 from .infra.repositories.grocery_repository import GroceryRepositoryImpl
 from .infra.repositories.meal_repository import MealRepositoryImpl
 from .infra.repositories.recipe_draft_repository import RecipeDraftRepositoryImpl
@@ -84,12 +84,18 @@ def get_judge_llm() -> BaseChatModel:
     return _judge_llm.get()  # type: ignore
 
 
+def get_session_factory() -> SessionFactory:
+    """Dependency for the session factory, used to fan out concurrent read queries."""
+    return SessionLocal
+
+
 def get_recipe_repository(
     session: Annotated[AsyncSession, Depends(get_session)],
+    session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
 ) -> RecipeRepositoryPort:
     """Dependency for RecipeRepository."""
     if _recipe_repository.get() is None:
-        _recipe_repository.set(RecipeRepositoryImpl(session))
+        _recipe_repository.set(RecipeRepositoryImpl(session, session_factory))
     return _recipe_repository.get()  # type: ignore
 
 
@@ -141,10 +147,11 @@ def get_meal_use_cases(
 
 def get_recipe_draft_repository(
     session: Annotated[AsyncSession, Depends(get_session)],
+    session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
 ) -> RecipeDraftRepositoryPort:
     """Dependency for RecipeDraftRepository."""
     if _recipe_draft_repository.get() is None:
-        _recipe_draft_repository.set(RecipeDraftRepositoryImpl(session))
+        _recipe_draft_repository.set(RecipeDraftRepositoryImpl(session, session_factory))
     return _recipe_draft_repository.get()  # type: ignore
 
 
