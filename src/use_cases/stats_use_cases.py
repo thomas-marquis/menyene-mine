@@ -1,7 +1,5 @@
 """Use cases for getting resource statistics."""
 
-import asyncio
-
 from ..domain.entities.stats import AppStats, DraftStats, GroceryStats, RecipeStats
 from ..domain.ports.grocery_repository import GroceryRepositoryPort
 from ..domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
@@ -28,12 +26,12 @@ class StatsUseCases:
         grocery_total: int
         grocery_completed: int
 
-        search_result, draft_stats, grocery_total, grocery_completed = await asyncio.gather(
-            self._recipe_repository.list_all(skip=0, limit=1),
-            self._draft_repository.get_status_counts(),
-            self._grocery_repository.count_all(),
-            self._grocery_repository.count_by_completed(True),
-        )
+        # Sequential: all repositories share one request-scoped AsyncSession,
+        # and a single asyncpg connection cannot run concurrent operations.
+        search_result = await self._recipe_repository.list_all(skip=0, limit=1)
+        draft_stats = await self._draft_repository.get_status_counts()
+        grocery_total = await self._grocery_repository.count_all()
+        grocery_completed = await self._grocery_repository.count_by_completed(True)
         recipe_count = search_result.total
 
         grocery_active = grocery_total - grocery_completed

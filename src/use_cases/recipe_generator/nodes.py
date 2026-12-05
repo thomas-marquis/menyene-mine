@@ -1,4 +1,3 @@
-import asyncio
 from datetime import date, timedelta
 from typing import Protocol
 
@@ -38,8 +37,8 @@ class GetPreviousRecipes:
         start_date = end_date - timedelta(days=self._nb_days)
         meals = await self._meal_repository.get_meals_for_date_range(start_date, end_date, unique_recipes=True)
 
-        coros = [self._recipe_repository.get_by_id(meal.recipe_id) for meal in meals if meal.recipe_id]
-        recipes = await asyncio.gather(*coros)
+        # Sequential: all lookups share one request-scoped session (asyncpg forbids concurrent use).
+        recipes = [await self._recipe_repository.get_by_id(meal.recipe_id) for meal in meals if meal.recipe_id]
 
         return {
             "recent_meals": [r for r in recipes if r],

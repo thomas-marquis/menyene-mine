@@ -1,4 +1,3 @@
-import asyncio
 from typing import cast
 
 from sqlalchemy import func, select
@@ -135,11 +134,10 @@ class RecipeDraftRepositoryImpl(RecipeDraftRepositoryPort):
 
     async def get_status_counts(self) -> DraftStats:
         """Get counts for all draft statuses."""
-        draft_count, validated_count, rejected_count = await asyncio.gather(
-            self.count_by_status(RecipeDraftStatus.DRAFT),
-            self.count_by_status(RecipeDraftStatus.VALIDATED),
-            self.count_by_status(RecipeDraftStatus.REJECTED),
-        )
+        # Sequential: all queries share one session and asyncpg forbids concurrent use.
+        draft_count = await self.count_by_status(RecipeDraftStatus.DRAFT)
+        validated_count = await self.count_by_status(RecipeDraftStatus.VALIDATED)
+        rejected_count = await self.count_by_status(RecipeDraftStatus.REJECTED)
         total = draft_count + validated_count + rejected_count
         return DraftStats(
             total_count=total,
