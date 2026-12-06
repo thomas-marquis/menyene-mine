@@ -12,6 +12,7 @@ from starlette.responses import StreamingResponse
 
 from ...di import get_event_bus, get_recipe_draft_use_cases, get_recipe_use_cases, run_generation_background_task
 from ...domain.entities.recipe_draft import RecipeDraft, RecipeDraftStatus
+from ...domain.ports.draft_event_bus import DraftEventBusPort
 from ...use_cases.recipe_draft_use_cases import RecipeDraftUseCases
 from ...use_cases.recipe_use_cases import RecipeUseCases
 from .schemas import (
@@ -298,10 +299,10 @@ def _sse_format(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-async def _sse_event_stream(draft_id: int, use_cases: RecipeDraftUseCases) -> AsyncIterator[str]:
+async def _sse_event_stream(
+    draft_id: int, use_cases: RecipeDraftUseCases, bus: DraftEventBusPort
+) -> AsyncIterator[str]:
     """SSE stream: state replay on connect, then live events from the bus, 15s ping."""
-    bus = get_event_bus()
-
     draft = await use_cases.get_draft(draft_id)
     if draft is None:
         yield _sse_format("error", {"detail": f"Recipe draft {draft_id} not found"})
@@ -336,6 +337,7 @@ async def _sse_event_stream(draft_id: int, use_cases: RecipeDraftUseCases) -> As
 async def stream_draft_events_endpoint(
     draft_id: int,
     use_cases: RecipeDraftUseCasesDep,
+    bus: Annotated[DraftEventBusPort, Depends(get_event_bus)],
 ) -> StreamingResponse:
     """Stream SSE progress events for a draft."""
     draft = await use_cases.get_draft(draft_id)
@@ -345,7 +347,7 @@ async def stream_draft_events_endpoint(
             detail=f"Recipe draft with id {draft_id} not found",
         )
     return StreamingResponse(
-        _sse_event_stream(draft_id, use_cases),
+        _sse_event_stream(draft_id, use_cases, bus),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

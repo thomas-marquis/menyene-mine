@@ -18,6 +18,7 @@ from sqlalchemy import select, text
 
 from .config import get_settings
 from .domain.entities.recipe_draft import RecipeDraftStatus
+from .domain.ports.draft_event_bus import DraftEventBusPort
 from .domain.ports.grocery_repository import GroceryRepositoryPort
 from .domain.ports.meal_repository import MealRepositoryPort
 from .domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
@@ -25,7 +26,6 @@ from .domain.ports.recipe_repository import RecipeRepositoryPort
 from .infra.checkpointer import init_checkpointer
 from .infra.db import AsyncSession, SessionFactory, SessionLocal, get_raw_pg_dsn, get_session
 from .infra.draft_event_bus import DraftEventBus
-from .infra.draft_event_bus import get_event_bus as _get_event_bus
 from .infra.models.recipe_draft import RecipeDraft as RecipeDraftModel
 from .infra.repositories.grocery_repository import GroceryRepositoryImpl
 from .infra.repositories.meal_repository import MealRepositoryImpl
@@ -53,6 +53,7 @@ _stats_use_cases: ContextVar[StatsUseCases | None] = ContextVar("stats_use_cases
 _recipe_generator: ContextVar[RecipeGenerator | None] = ContextVar("recipe_generator", default=None)
 _llm: ContextVar[BaseChatModel | None] = ContextVar("llm", default=None)
 _judge_llm: ContextVar[BaseChatModel | None] = ContextVar("judge_llm", default=None)
+_event_bus: ContextVar[DraftEventBusPort | None] = ContextVar("event_bus", default=None)
 
 
 def get_llm() -> BaseChatModel:
@@ -98,9 +99,11 @@ def get_session_factory() -> SessionFactory:
     return SessionLocal
 
 
-def get_event_bus() -> DraftEventBus:
+def get_event_bus() -> DraftEventBusPort:
     """Dependency for the draft event bus singleton."""
-    return _get_event_bus(get_raw_pg_dsn())
+    if _event_bus.get() is None:
+        _event_bus.set(DraftEventBus(get_raw_pg_dsn()))
+    return _event_bus.get()  # type: ignore
 
 
 async def resume_generating_drafts(active_drafts: set[int]) -> list[asyncio.Task[None]]:
