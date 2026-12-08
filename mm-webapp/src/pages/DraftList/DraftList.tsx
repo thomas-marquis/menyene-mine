@@ -62,7 +62,7 @@ export const DraftListPage = () => {
   }
 
   const handleCreateNew = () => {
-    navigate('/recipes/builder')
+    navigate('/recipes/generate')
   }
 
   const handleDeleteDraft = async (draftId: number, status: string, e: React.MouseEvent) => {

@@ -339,7 +339,6 @@ async def stream_draft_events_endpoint(
     use_cases: RecipeDraftUseCasesDep,
     bus: Annotated[DraftEventBusPort, Depends(get_event_bus)],
 ) -> StreamingResponse:
-    """Stream SSE progress events for a draft."""
     draft = await use_cases.get_draft(draft_id)
     if draft is None:
         raise HTTPException(

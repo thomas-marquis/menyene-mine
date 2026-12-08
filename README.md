@@ -60,7 +60,7 @@ The Recipe Builder tool allows you to generate recipe drafts from text prompts u
 - `DELETE /api/v1/recipe-drafts/{id}` - Delete a draft
 
 **Frontend Pages:**
-- `/recipes/builder` - AI Recipe Builder form
+- `/recipes/generate` - AI Recipe Generator form
 - `/recipes/drafts` - List all drafts with tabs
 - `/recipes/drafts/:id` - View and manage individual draft
 

@@ -1,13 +1,9 @@
-"""Port interface for the draft progress event bus."""
-
 import asyncio
 from abc import ABC, abstractmethod
 from typing import Any
 
 
 class DraftEventBusPort(ABC):
-    """In-process router for draft progress events (e.g. backed by LISTEN/NOTIFY)."""
-
     @abstractmethod
     async def start(self) -> None:
         """Start the listener."""

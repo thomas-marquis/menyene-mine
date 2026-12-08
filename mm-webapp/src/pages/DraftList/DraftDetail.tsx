@@ -233,9 +233,9 @@ export const DraftDetailPage = () => {
 
   const handleTryAgain = () => {
     if (draft?.user_instruction) {
-      navigate(`/recipes/builder?instruction=${encodeURIComponent(draft.user_instruction)}`)
+      navigate(`/recipes/generate?instruction=${encodeURIComponent(draft.user_instruction)}`)
     } else {
-      navigate('/recipes/builder')
+      navigate('/recipes/generate')
     }
   }
 
