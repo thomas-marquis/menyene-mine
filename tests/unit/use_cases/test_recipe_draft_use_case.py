@@ -11,6 +11,7 @@ from src.domain.exceptions import InvalidInstructionError, RecipeGenerationError
 from src.infra.repositories.recipe_draft_repository import RecipeDraftRepositoryImpl
 from src.use_cases.recipe_draft_use_cases import RecipeDraftUseCases
 from src.use_cases.recipe_generator import RecipeGenerator
+from src.use_cases.recipe_generator.models import GeneratedRecipe
 
 
 def get_mock_generator() -> MagicMock:
@@ -64,8 +65,6 @@ class TestRunGeneration:
     @pytest.mark.asyncio
     async def test_should_set_draft_status_and_content_when_generation_succeeds(self) -> None:
         # Given
-        from src.use_cases.recipe_generator.models import GeneratedRecipe
-
         mock_draft_repo = AsyncMock(spec=RecipeDraftRepositoryImpl)
         mock_generator = get_mock_generator()
         mock_recipe = GeneratedRecipe(
