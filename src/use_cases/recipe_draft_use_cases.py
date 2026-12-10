@@ -62,6 +62,7 @@ class RecipeDraftUseCases:
 
         thread_id = f"draft-{draft_id}"
         final_state: dict[str, Any] = {}
+        last_node: str | None = None
         try:
             async for node_name, state in self._recipe_generator.astream_updates(
                 draft.user_instruction or "",
@@ -70,6 +71,7 @@ class RecipeDraftUseCases:
                 resume=resume,
             ):
                 final_state = dict(state)
+                last_node = node_name
                 if self._progress_callback is not None:
                     await self._progress_callback(draft_id, node_name)
 
@@ -102,6 +104,8 @@ class RecipeDraftUseCases:
             draft.status = RecipeDraftStatus.FAILED
             draft.error_message = str(e)
 
+        if last_node is not None:
+            draft.last_step = last_node
         draft.updated_at = datetime.now()
         await self._draft_repository.update(draft)
 

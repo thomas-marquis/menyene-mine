@@ -82,7 +82,7 @@ class RecipeGenerator:
             }
 
         final_state: RecipeGenerationState = input_state or {}
-        async for _mode, chunk in self._graph.astream(input_state, config=config, stream_mode="updates"):
+        async for chunk in self._graph.astream(input_state, config=config, stream_mode="updates"):
             if isinstance(chunk, dict):
                 for node_name, state_update in chunk.items():
                     if isinstance(state_update, dict):

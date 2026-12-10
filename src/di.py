@@ -14,6 +14,9 @@ from typing import Annotated
 from fastapi import Depends
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_mistralai import ChatMistralAI
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
 from sqlalchemy import select, text
 
 from .config import get_settings
@@ -23,7 +26,6 @@ from .domain.ports.grocery_repository import GroceryRepositoryPort
 from .domain.ports.meal_repository import MealRepositoryPort
 from .domain.ports.recipe_draft_repository import RecipeDraftRepositoryPort
 from .domain.ports.recipe_repository import RecipeRepositoryPort
-from .infra.checkpointer import init_checkpointer
 from .infra.db import AsyncSession, SessionFactory, SessionLocal, get_raw_pg_dsn, get_session
 from .infra.draft_event_bus import DraftEventBus
 from .infra.models.recipe_draft import RecipeDraft as RecipeDraftModel
@@ -53,7 +55,11 @@ _stats_use_cases: ContextVar[StatsUseCases | None] = ContextVar("stats_use_cases
 _recipe_generator: ContextVar[RecipeGenerator | None] = ContextVar("recipe_generator", default=None)
 _llm: ContextVar[BaseChatModel | None] = ContextVar("llm", default=None)
 _judge_llm: ContextVar[BaseChatModel | None] = ContextVar("judge_llm", default=None)
+_checkpointer: ContextVar[AsyncPostgresSaver | None] = ContextVar("checkpointer", default=None)
 _event_bus: ContextVar[DraftEventBusPort | None] = ContextVar("event_bus", default=None)
+
+_shared_event_bus: DraftEventBusPort | None = None
+"""Module-level, not a ContextVar or function-local: task contexts differ, so all must share this single bus."""
 
 
 def get_llm() -> BaseChatModel:
@@ -100,10 +106,48 @@ def get_session_factory() -> SessionFactory:
 
 
 def get_event_bus() -> DraftEventBusPort:
-    """Dependency for the draft event bus singleton."""
+    """Dependency for the draft event bus singleton.
+
+    Every context resolves to one process-wide instance: the lifespan starts
+    the listener in its own task context, which request handlers do not
+    share, so a per-context bus would never be the one listening.
+    """
+    global _shared_event_bus
     if _event_bus.get() is None:
-        _event_bus.set(DraftEventBus(get_raw_pg_dsn()))
+        if _shared_event_bus is None:
+            _shared_event_bus = DraftEventBus(get_raw_pg_dsn())
+        _event_bus.set(_shared_event_bus)
     return _event_bus.get()  # type: ignore
+
+
+def _checkpointer_conn_string() -> str:
+    """Derive a psycopg-compatible connection string from settings."""
+    return get_settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+
+
+async def get_checkpointer() -> AsyncPostgresSaver:
+    """Dependency for the checkpointer singleton, running setup() on first use.
+
+    The connection is opened directly instead of via ``from_conn_string``:
+    that classmethod is an async context manager that closes the connection
+    on exit, which would leave the singleton with a closed connection.
+    """
+    if _checkpointer.get() is None:
+        conn = await AsyncConnection.connect(
+            _checkpointer_conn_string(), autocommit=True, prepare_threshold=0, row_factory=dict_row
+        )
+        saver = AsyncPostgresSaver(conn=conn)
+        await saver.setup()
+        _checkpointer.set(saver)
+    return _checkpointer.get()  # type: ignore
+
+
+async def close_checkpointer() -> None:
+    """Close the current context's checkpointer connection."""
+    saver = _checkpointer.get()
+    if saver is not None:
+        await saver.conn.close()
+        _checkpointer.set(None)
 
 
 async def resume_generating_drafts(active_drafts: set[int]) -> list[asyncio.Task[None]]:
@@ -325,7 +369,7 @@ async def run_generation_background_task(draft_id: int, resume: bool = False) ->
         draft_repo = RecipeDraftRepositoryImpl(session, SessionLocal)
         recipe_repo = RecipeRepositoryImpl(session, SessionLocal)
         meal_repo = MealRepositoryImpl(session)
-        checkpointer = await init_checkpointer()
+        checkpointer = await get_checkpointer()
         generator = RecipeGenerator(
             judge_llm=get_judge_llm(),
             llm=get_llm(),

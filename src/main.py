@@ -12,8 +12,7 @@ from .controllers.rest.middlewares import add_middleware
 from .controllers.rest.recipe_draft_routes import router as recipe_drafts_router
 from .controllers.rest.recipe_routes import router as recipes_router
 from .controllers.rest.stats_routes import router as stats_router
-from .di import get_event_bus, resume_generating_drafts
-from .infra.checkpointer import close_checkpointer, init_checkpointer
+from .di import close_checkpointer, get_checkpointer, get_event_bus, resume_generating_drafts
 from .infra.db import close_db
 
 settings = get_settings()
@@ -24,7 +23,7 @@ _resume_tasks: list[asyncio.Task[None]] = []
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    await init_checkpointer()
+    await get_checkpointer()
     bus = get_event_bus()
     await bus.start()
     _resume_tasks.extend(await resume_generating_drafts(_active_drafts))
