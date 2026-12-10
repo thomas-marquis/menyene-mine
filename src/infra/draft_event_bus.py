@@ -12,12 +12,14 @@ from typing import Any
 
 import asyncpg
 
+from ..domain.ports.draft_event_bus import DraftEventBusPort
+
 logger = logging.getLogger(__name__)
 
 CHANNEL = "draft_events"
 
 
-class DraftEventBus:
+class DraftEventBus(DraftEventBusPort):
     """In-process router backed by Postgres LISTEN/NOTIFY."""
 
     def __init__(self, dsn: str) -> None:
@@ -106,14 +108,3 @@ class DraftEventBus:
             subscribers = list(self._router.get(draft_id, set()))
         for queue in subscribers:
             await queue.put(event)
-
-
-_bus: DraftEventBus | None = None
-
-
-def get_event_bus(dsn: str) -> DraftEventBus:
-    """Get or create the singleton event bus."""
-    global _bus
-    if _bus is None:
-        _bus = DraftEventBus(dsn)
-    return _bus

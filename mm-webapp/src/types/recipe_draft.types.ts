@@ -6,6 +6,8 @@ export interface RecipeDraft {
   created_at: string;
   updated_at: string;
   recipe_id: number | null;
+  error_message?: string | null;
+  last_step?: string | null;
 }
 
 export interface RecipeDraftContent {
@@ -20,7 +22,7 @@ export interface RecipeDraftContent {
   [key: string]: any;
 }
 
-export type RecipeDraftStatus = 'draft' | 'validated' | 'rejected';
+export type RecipeDraftStatus = 'draft' | 'validated' | 'rejected' | 'generating' | 'failed';
 
 export interface RecipeDraftListResponse {
   drafts: RecipeDraft[];
@@ -34,6 +36,8 @@ export interface RecipeDraftStats {
   draft: number;
   validated: number;
   rejected: number;
+  generating: number;
+  failed: number;
 }
 
 export interface GenerateDraftRequest {
@@ -47,4 +51,12 @@ export interface RecipeDraftActionResponse {
   message: string;
   draft?: RecipeDraft;
   recipe?: any; // Will use Recipe type from recipe.types
+}
+
+export interface DraftProgressEvent {
+  draft_id: number;
+  type: 'state' | 'progress' | 'done' | 'failed';
+  step?: string;
+  status?: string;
+  [key: string]: any;
 }
