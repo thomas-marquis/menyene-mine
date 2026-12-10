@@ -18,6 +18,9 @@ class TestRecipeDraftEntity:
         assert draft.created_at is None
         assert draft.updated_at is None
         assert draft.recipe_id is None
+        assert draft.error_message is None
+        assert draft.last_step is None
+        assert draft.include_meal_context is True
 
     def test_should_create_draft_with_custom_values(self) -> None:
         # Given
@@ -53,3 +56,5 @@ class TestRecipeDraftStatus:
         assert RecipeDraftStatus.DRAFT.value == "draft"
         assert RecipeDraftStatus.VALIDATED.value == "validated"
         assert RecipeDraftStatus.REJECTED.value == "rejected"
+        assert RecipeDraftStatus.GENERATING.value == "generating"
+        assert RecipeDraftStatus.FAILED.value == "failed"

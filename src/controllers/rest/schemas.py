@@ -110,6 +110,8 @@ class RecipeDraftResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     recipe_id: int | None
+    error_message: str | None = None
+    last_step: str | None = None
 
 
 class RecipeDraftListResponse(BaseModel):
@@ -130,6 +132,8 @@ class RecipeDraftStatsResponse(BaseModel):
     draft: int
     validated: int
     rejected: int
+    generating: int
+    failed: int
 
 
 class RecipeDraftActionResponse(BaseModel):
@@ -158,6 +162,8 @@ class DraftStatsResponse(BaseModel):
     draft_count: int
     validated_count: int
     rejected_count: int
+    generating_count: int
+    failed_count: int
 
 
 class GroceryStatsResponse(BaseModel):
